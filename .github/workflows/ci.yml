@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Test and package (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x86_64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check toolchain and architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+
+      - name: Build and verify the app
+        run: ./scripts/build-app.sh
+
+      - name: Run Swift tests
+        env:
+          CLASH_MIN_TEST_MIHOMO: ${{ github.workspace }}/dist/Clash Mini.app/Contents/Resources/mihomo
+        run: |
+          test -x "$CLASH_MIN_TEST_MIHOMO"
+          swift test
+
+      - name: Build and verify the distribution DMG
+        id: package
+        run: |
+          image="$(./scripts/package-release.sh)"
+          test -f "$image"
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.image }}
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+  publish-release:
+    name: Publish GitHub release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Clash-Mini-*.dmg
+          merge-multiple: true
+          path: dist
+
+      - name: Publish both verified DMGs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::Use a version tag in the form vMAJOR.MINOR.PATCH.'
+            exit 1
+          fi
+
+          images=("dist/Clash-Mini-${RELEASE_TAG#v}-arm64.dmg" "dist/Clash-Mini-${RELEASE_TAG#v}-x86_64.dmg")
+          for image in "${images[@]}"; do
+            if [[ ! -f "$image" ]]; then
+              echo '::error::Both DMGs must exist and the tag must match the packaged app version.'
+              exit 1
+            fi
+          done
+
+          gh release create "$RELEASE_TAG" "${images[@]}" --verify-tag --latest --title "$RELEASE_TAG" --generate-notes \
+            --notes '测试包使用 ad hoc 签名，尚未通过 Apple 公证。 These test builds are ad hoc signed and are not notarized by Apple.'

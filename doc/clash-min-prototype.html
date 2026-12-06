@@ -1,0 +1,1167 @@
+<!doctype html>
+<html lang="zh-CN" data-color="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clash Mini · 交互设计原型</title>
+<style>
+:root{color-scheme:light;--chrome:#e9e9e9;--sidebar:#efefef;--bg:#f2f2f2;--panel:#fdfdfd;--control:#eaeaea;--line:#d6d6d6;--text:#1c1c1c;--muted:#595959;--accent:#08744b;--selected:#d9efe4;--danger:#ac302c;--track:#d8d8d8;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+:root[data-color=dark]{color-scheme:dark;--chrome:#202123;--sidebar:#242526;--bg:#202122;--panel:#2a2b2d;--control:#343537;--line:#414244;--text:#f2f2f2;--muted:#b7b8ba;--accent:#62d6a0;--selected:#244435;--danger:#ff9f98;--track:#555658}
+*{box-sizing:border-box}body{margin:0;background:var(--chrome);color:var(--text)}
+button,input,select,textarea{font:inherit;color:inherit}button,select,summary{cursor:pointer}
+button:disabled{cursor:default;opacity:.48}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button,input,select,textarea{border:1px solid var(--line);border-radius:8px}button{background:var(--control);min-height:32px;padding:4px 10px}
+button:hover:not(:disabled){border-color:var(--muted)}.plain{border:0;background:none;text-align:left;min-width:0}.plain:hover:not(:disabled){color:var(--accent)}
+.icon{width:32px;height:32px;padding:0;min-height:32px;flex:none;font-size:18px;line-height:1}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--panel);font-weight:650}
+input,select,textarea{min-width:0;max-width:100%;padding:6px 9px;background:var(--panel)}input[type=search]{border-radius:20px}input[type=checkbox]{accent-color:var(--accent)}
+.list-field{min-height:48px;resize:vertical}textarea{min-height:100px;resize:vertical;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}::placeholder{color:var(--muted)}
+h1,h2,h3,p{margin:0}h1{font-size:17px}h2,h3{font-size:14px}.muted,small{color:var(--muted)}small{font-size:12px}.error{color:var(--danger)}.mono{font-variant-numeric:tabular-nums}
+.row,.tools{display:flex;align-items:center;gap:8px;min-width:0}.row{justify-content:space-between}.tools{flex-wrap:wrap}
+.stack{display:grid;gap:8px;min-width:0}.grow{flex:1;min-width:0}.wrap{overflow-wrap:anywhere}
+.preview,.window{width:min(1260px,calc(100% - 32px));margin-inline:auto}
+.preview{min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 0}
+.preview label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px}
+.window{display:grid;grid-template-columns:220px minmax(0,1fr);height:calc(100dvh - 67px);min-height:520px;overflow:hidden;border:1px solid var(--line);border-radius:13px;background:var(--bg);box-shadow:0 8px 26px #0002}
+.sidebar,.main{display:flex;min-height:0;min-width:0;flex-direction:column}.sidebar{border-right:1px solid var(--line);background:var(--sidebar)}
+.titlebar,.top{height:48px;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:1px solid var(--line);flex:none}.top{justify-content:space-between;gap:12px}
+.traffic{display:flex;gap:6px}.traffic button,.traffic i{width:13px;height:13px;border:1px solid var(--line);border-radius:50%;background:var(--control);padding:0;min-height:0}.traffic button:hover{background:var(--danger)}
+.app-icon{width:24px;height:24px;flex:none}.titlebar strong{white-space:nowrap;letter-spacing:-.25px;font-size:15px}
+.sidebar-body{overflow:auto;padding:8px}.nav-row{display:flex;align-items:center;min-width:0;gap:4px;min-height:32px;border-radius:8px;padding-right:7px}
+.nav-row:has([aria-current]),.nav-group:not([open]):has([aria-current])>summary{background:var(--selected);color:var(--accent)}
+.nav-row:has([aria-current]){box-shadow:inset 2px 0 var(--accent)}.nav-entry{display:flex;align-items:center;gap:8px;flex:1;font-size:13px;font-weight:660;padding-inline:8px}
+.nav-entry span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nav-glyph{width:15px;height:15px;flex:none;background:currentColor;mask:var(--glyph) center / contain no-repeat;opacity:.72}
+.nav-meta{color:var(--muted);font-size:11px}.nav-counter{margin:3px 0 0 32px;font-size:10px;color:var(--muted);font-weight:660}
+.nav-group summary{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;border-radius:8px;list-style:none;font-weight:650;font-size:13px}
+.nav-group summary::-webkit-details-marker{display:none}.nav-group summary::after{content:"›";margin-left:auto;color:var(--muted);font-size:16px}.nav-group[open] summary::after{content:"⌄"}
+.nav-children{margin-left:15px;border-left:1px solid var(--line);padding-left:4px}.nav-group:first-of-type{border-top:1px solid var(--line);margin-top:8px;padding-top:5px}
+.sidebar-cards{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:5px;margin-top:7px}
+.summary-card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;min-height:74px}.summary-card[aria-current]{border-color:var(--accent)}
+.live-card{position:relative;isolation:isolate;overflow:hidden}.live-card[data-flow=true]::before{content:"";position:absolute;z-index:-1;inset:auto 0 0;height:17%;background:var(--selected);opacity:.5;transform-origin:bottom;animation:flow 2.4s ease-in-out infinite alternate}
+@keyframes flow{from{transform:scaleY(.35)}to{transform:scaleY(1)}}@media(prefers-reduced-motion:reduce){.live-card[data-flow=true]::before{animation:none}}
+.summary-detail{padding:0 7px 3px 30px}.rates{display:grid;grid-template-columns:1fr 1fr;padding:0 8px}.rates>span+span{border-left:1px solid var(--line);padding-left:8px}.rates b{display:block;font-size:13px}
+.segments{display:flex;padding:3px;gap:2px;border:1px solid var(--line);border-radius:9px;background:var(--control);width:max-content;max-width:100%}.sidebar .segments{width:100%}
+.segments button{background:none;border:1px solid transparent;min-height:24px;padding:2px 8px;flex:1;white-space:nowrap;font-size:13px;font-weight:620}
+.segments button[aria-pressed=true]{background:var(--panel);border-color:var(--line);color:var(--accent)}
+.switch{border-radius:999px;border:0;width:38px;height:20px;min-height:0;padding:2px;background:var(--track);display:inline-flex;align-items:center;flex:none;vertical-align:middle}
+.switch::before{content:"";width:17px;height:16px;background:#fff;border-radius:50%;box-shadow:0 1px 2px #0003}.switch[aria-checked=true]{background:#148957;justify-content:flex-end}
+.content{overflow:auto;padding:8px;display:grid;align-content:start;gap:9px;min-width:0;scrollbar-width:thin}
+.panel{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:11px;min-width:0}.panel>h2:first-child{margin-bottom:6px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px}
+.group-title{gap:2px}.group-title .plain{padding-left:0;min-height:22px}
+.node-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.node{background:var(--control);border:1px solid var(--line);border-radius:8px;padding:3px 7px}.node.selected,.panel.selected{background:var(--selected);border-color:var(--accent)}.node .plain{font-weight:670}.node .latency{font-size:12px;color:var(--accent);min-height:24px}
+.truncate{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rule-search{width:100%;margin-bottom:2px}.rule-card strong{display:block;margin-bottom:4px}.rule-card[aria-disabled=true]{color:var(--muted)}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:2px 5px;font-size:11px;font-weight:640}.tag.highlight{background:var(--selected);border-color:transparent;color:var(--accent)}
+.setting-row{min-height:36px;padding:5px 0;gap:12px}.setting-row+.setting-row,.path-row+.path-row{border-top:1px solid var(--line)}.setting-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+.setting-row input:not([type=checkbox]){width:min(184px,52%)}.setting-row input[type=number],.setting-row input[data-field=fallbackCountry]{width:min(88px,52%)}
+.setting-row input:is([type=url],[type=password],[data-field=token],[data-field=sniffHTTP],[data-field=sniffTLS],[data-field=sniffQUIC]){width:min(256px,52%)}
+.setting-row textarea{width:min(285px,52%)}.setting-row select{width:min(152px,52%);text-overflow:ellipsis}
+.notice{margin:0;padding:5px 9px;color:var(--muted);line-height:1.45}.notice.error{color:var(--danger)}.notice:empty,[hidden]{display:none!important}
+.empty{text-align:center;padding:18px;color:var(--muted)}.import-bar{display:flex;align-items:center;gap:6px;min-width:0}.import-bar input[type=url]{flex:1}.quota{height:5px;background:var(--line);border-radius:4px;overflow:hidden}.quota span{display:block;background:var(--accent);height:100%}
+.popup{position:relative;display:inline-block;flex:none}.popup>summary{list-style:none;display:grid;place-items:center}.popup summary::-webkit-details-marker{display:none}
+.popup-items{position:absolute;z-index:4;right:0;min-width:180px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 6px 19px #0003}
+.popup-items button{display:block;width:100%;border:0;background:none;text-align:left;white-space:nowrap}.popup-items button:hover:not(:disabled){background:var(--selected)}
+.profile-card:has(dialog),.profile-card:focus-within{z-index:1}
+.profile-card .profile-title{font-size:14px;font-weight:670;padding-left:0}.data-table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}tr:last-child td{border-bottom:0}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.metrics strong{display:block;margin-top:5px;font-size:18px}
+.trace{padding-left:14px;margin:4px 0 4px 8px;border-left:1px solid var(--line)}.trace summary{padding:3px 0}
+.chart{height:145px;display:flex;align-items:end;gap:5px;border-bottom:1px solid var(--line);padding:8px 6px 0}.chart>span{flex:1;height:var(--value);background:var(--accent);border-radius:4px 4px 0 0;opacity:.8}
+.log-row{padding:8px 10px}.log-row p{margin-top:4px;white-space:pre-wrap}
+.dialog-form{display:grid;gap:10px}.dialog-form label:not(.check){display:grid;gap:4px}.dialog-form input:not([type=checkbox]),.dialog-form textarea{width:100%}.dialog-form .check{display:flex;align-items:center;gap:6px}
+dialog{width:min(550px,calc(100% - 20px));max-height:88vh;padding:14px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text)}dialog::backdrop{background:#0006}
+.dialog-actions{justify-content:flex-end}.editor{display:grid;grid-template-columns:27px minmax(0,1fr);align-items:stretch}.editor pre{font:13px/1.55 ui-monospace,monospace;text-align:right;color:var(--muted);padding:7px 5px 0 0;margin:0;overflow:hidden;height:230px}.editor-code{position:relative;min-width:0;height:230px}
+.editor-code :is(textarea,pre){margin:0;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0;padding:6px 9px;border:1px solid var(--line);tab-size:2;white-space:pre}
+.editor-code pre{position:absolute;inset:0;text-align:left;height:100%;color:var(--text);pointer-events:none;background:var(--panel);border-radius:6px}
+.editor-code textarea{position:relative;display:block;height:100%;resize:none;background:transparent;color:transparent;caret-color:var(--text)}
+.editor-code textarea::selection{color:transparent;background:#1489574d}
+.yaml-key{color:var(--accent);font-weight:600}.yaml-comment{color:var(--muted)}.yaml-value{color:var(--danger)}
+@media(forced-colors:active){.editor-code pre{display:none}.editor-code textarea{color:CanvasText}.editor-code textarea::selection{color:HighlightText}}
+.status-menu{position:relative}.status-menu .popup-items{min-width:225px}.status-menu .popup-items details{padding:4px 8px}.status-menu .popup-items p{padding:4px 8px}.status-menu summary{white-space:nowrap}.indicator{display:inline-block;width:8px;height:8px;border-radius:50%;background:#149262;margin-right:6px}.indicator.stopped{background:#c45b56}.indicator.restarting{background:#d09025}.indicator.tun{background:#3687c9}.indicator.sys{background:#9071c9}
+.window-closed{width:min(1260px,calc(100% - 32px));margin:0 auto;text-align:center;padding:24px}
+@media(max-width:780px){.preview,.window{width:calc(100% - 16px)}.window{grid-template-columns:210px minmax(0,1fr)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.rule-card .tools{justify-content:flex-end}}
+@media(max-width:570px){.window{display:flex;flex-direction:column;height:auto;min-height:80dvh}.sidebar{border-right:0;border-bottom:1px solid var(--line)}.sidebar-body{max-height:300px}.content{overflow:visible}.node-grid{grid-template-columns:1fr}.top{min-height:44px;height:auto}.row.adaptive{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header class="preview" id="preview"></header>
+<p id="preview-status" class="window-closed" role="status" hidden></p>
+<div class="window" id="window">
+  <aside class="sidebar" id="side"></aside>
+  <main class="main" aria-labelledby="view-title">
+    <header class="top" id="top"></header>
+    <p class="notice" id="status" role="status"></p>
+    <div class="content" id="content"></div>
+  </main>
+</div>
+<dialog id="modal" aria-labelledby="dialog-title"></dialog>
+<noscript>请启用 JavaScript 查看交互原型。Enable JavaScript to open the interactive prototype.</noscript>
+<script>
+"use strict";
+const navIcons = {
+  "app": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAQKADAAQAAAABAAAAQAAAAABGUUKwAAAQh0lEQVR4AdVbC5AcRRn+57W798rdJblLSEJCLg9IDoOQSEAjUYoSxPiqImihaEGB4qMoY0EBSukZLSVaViwtSzAqQnyUhVKAErSAEg8iISaB4F1CIDwCJMYk90rudndmZ6b9v57t2dnnzR4kJl21Nz3df/f/f1///XdPz5xGhaQVsrFzkTY94zeKISI7iSVXJCRku/r+yDYAEAFRs4eIXE+5YLSovz8iWy464ZLu7gLQqL6ww6LCgmxYX54Zj4A8kKKOidRtBaCry3XIksOHD9dFSkdHR0UA91XqXxGj7AplwoKKfUGsGgHlwFVfEdClYOsFCQMmkkrJKSKlIhk9Sk0ZEaUE8H0oXMjmQUcB1wJ77NixPIFKb6Xr0pLC7SX35bctLS1lAJRUlJSQkOpkhP0oAsqBVxjpSqDLwQbAstmhGCQo88e/plLteaOLiapEiiIjJALdg4yeqB55I2CkHg41ymKM9tVr1jScPWfhabOmTznXSjYs0IRo1TWd+ylPvu9XJ0K18MvbqRJd18PRUmW4+sL3haaN5OzMS28eHHi2b9+L/9m4fn0mKqOIQFlIRhERPYgBPYEZPSwVAV862hjpW265o/FdF3Rf0N7WekNDKvFeNm6KrnEX1SFC9/FLTI0vBDHJA5ms8+TQ8Mid/9rSv2XdulvTpZ4BMiqRoFEPExABDmuj4JWL/3jDxhmL5s1Z29yYvMI09EYNwE+iJJgI1/PTo2n7j7tf3veNG6+/+gDMixKhPCJKhEarVxsquFUCTrSU7rr7lrO6zpj+m9bmhiVyxE8i4KWmwCPGMvbTr+7d/7lrr/3+HqIgZlQjwljd3S2ngAKPEXcch4d3KWWzDdqP7vzqzHcsmvvrSU2pZSc7eJABz0yYxunJptSKc97V9fBD9/eNmmYXOc5rElcymaR0Oq01NTVRN8sbnZ2dBgrQWLl7NtuluW5Wu+mmLzauvGjJupam1KpTATwwIIGEZMKc1tbaOnlK+4zHe3ufdF23XTPNISbC0RQJwK3icB48Rr1LkmHbo9q73z//Qsz5Uwl8QAEvbUwCbAcGYEF5gG1pONAokwQEIw/wwdqNBtd995pUZ3vb5xHwIHgqJtgODMBSIAEYCyTolcDTAqLlXWed1tiQWnGyRft6BgK2AwOwAFMlEtgDIiM/e1RzZ2U0N5PRZk/rPA/rfFyFO3bupq9+/Ye04Z77yXacuM1iy6HPn//6T1IHdMVNwAAswARspSSYodsDPAuhY9fu0JpTDfPrmfv3/P7PtPmZndT7zx30eO9WuuObN9IZs2fEtbOm3GuvH6Bbv/Vj2vvKG1LO8zw675xFNduoShkLGAswmcnDAiRQA1Hy9WYB7DIG2CXgpzlZjXQxqZ4d3tDwMaVTGvrpz99Of/lrb1g20Qz6QF8KPPqJ6hq3XzmkfiswgQTIY6CBGXkTLhEdeQjmcram+cKAQNyUydpFolm+71l3F23d0U+3rrkGc7GofrybdCZLd6y/mzY9+lSZaKmuMoGSAn7iMYBpGpf/lzpIegK8nU02pUtwBdhR4NHeF/WMP1E1owCgb/de+sK1q+ngoSP04t7X6Y39B+nYaJp/Y1BFLc1N/Guk02dOp4XzZ9P0zqn0s1/dR6+/eVDWl/6ppqtUrnAvHZ3KSODpYEKoFLw3uVW6R6GD8XNZHrFqCUBuW/uTatU0OHRU1vXtfpkeeWxzVTlVUUuXkole8UQKTMbgiCglQa8E3mV3iXYQJ1//qMTptbJM1q5/lQEmNbCShHxM0E+P6ICAFHRzmu/HnwJ4ErOdXKSn45sFAdAZNwk+OfAYU5QEtAV208kHvSLwLBy3c8ghYJ3oBI+rJ7D6UUyTW4kGR6TJOtwBuXDkWXCS16wJkqdFsXA9/LcnY8m9nUJ1LbEcA4EJJChPgC3ALsOjmhsohKDXzFNA1DjKgmA+IZLfxTu0E52gU60i4+mWQZAxAZuSVZh1z3PCed/q5sF7biioGlS7/pk3KiNHR6tVy/Il3QvoM59cRdOnTa0ph0rIQBZtaiXohO64yWdMGFiJkT1BejxjN6mjg33BJukeXjD3Pa8xNgEPPvxETRuWnbuYfvqD28gwdLr6Ex+i1Z+9mYarENY2qZk23vltam+bRJ7n05du/h5te3ZX1f6h+6orPli1XlUI9mZg0g1HeIzRpxwZpiWAXVdzv53aSbp+fvT50HVcEg4eGqCXX3tT6al4/fiqiyV4VALYxSvPryiHQtRBBgmEoW2tBN2wYbyE82PIKC+QWPNeIGNA6ehDsHBUUr37f/e/VL0yX2OZxTtqy5R7r4rtSutK21Zq1Ldrb6XiojKAlODzni29gAmAkI6oiEx09H0fMUByg6qqCU9p46W/Pf50KIL1+x+bi19shJWcQV10kxNtG5WL5l/dtz96WyWv8dF5ENeUF0AQ2OVwyMjP8wLzBAKNDZ4WZwqMHKsd/KAEj8bYBi/lx9cHNz1R02XhztffuJY+evn7aNtzu2Rb9FErxbEB7YEpa4OERkIsAOZR0xZmsEFIShchSuSZaqqlM6zLZoqfAMOKksyjf99C+MVJu198lfCLm+LaQNTE2LIcCE2BQTbIEsAu/RzuD4WooGZcPXk/nhFNTXyy8BZSMx9N4/dWUjM/RY6X+F0BezZjktiCqaAw62pzoJa+xpjgobTrjFnj6S6rB+Dl5y+T5ZdddgldeuklMn/B8mUTImPunJllOqoVKGwKK7DLGCBHPuL+wrd5Jzj+Vvg9y88hXUeAif9ggkesj37kcrr4/RfR1KlTpK0LF8yjZj4T6OuPf9aHhtANG8ZLiGfs73ws0sTZ4mkQrkmh+zsePwnGmwJTp7TTqksvooce+cd4NoT1o7x1XvudddS9eBG9/Eow1+d1zaX+Xbv5WD5eTFGdffiylQQb4iRg4t0QpoHw0xwDDJKjpqu5gE6Ui8TpUMms+eKn+CQHh03xE4Bu3/EcDQ+PyB/y9YKHzq984ar4SvOSUYzAHgTByNYXruL7yVhBEH3iOOuu9bfTooVz6zZmog2gCzqhO24CJjkN8g1UHAh3O8FGId8hB9Y4+wClvLNjMt390x76yg1XhVtZVfd2XrFNhg7ogs64SYIMFwssh8FKgPZhDMBN3OUPsqXJ5C3up/lh58qPf4B6n95BTzy1jbbt2EVHBodLReu6nzq5jZadt5jet2IZXXTheZRIWHW1LxXOYwyjtqlWACWIYCF8Dq8TTDDwkpXL5Q9dHD4yRK/wdnX/gUN0ZGCIhkeO0Vg6I4/Q8MSHhAefJLdramygttYWGdhmzuikLl7iOqbGC3Kyoxp/4NHAZuhmCB7YC8sgbxIoctYYZxmsoS+sAgAJYmlYdMIzZViwIcqvBGEMiEbHE27hcVcYwpSaoliLa46DIW6NTRKPjPzIqZpa3rRXq3rbyo8bARlX0HWPjdGS3x6jKzeN0uFM8bdw97y5k9of+4H8IR9NIj1IuQe/TLm7P0i5v95Gwj1+p85VCdD4KD1qVL35+15yaPN/PLnd+veAT7/oKwSYrOfSDf2b6KjryB/yKFPJe/4PJI7s4Vs+m96/jfwXNqmqCV2FJqpiqUqA47mjwWZxQjoZUHG7rBcGX/IEn8rxmxeVkEdZmNySLbFXIC+UiZthtU6OsVRJVQkYGT76CuboRNPqBRbNbw26n85nrNcsToRdNZkJWrtwpXz1hPUWeZSpZLzjCt6XT5W3Wtsc0s+8XFXVfQUGYKnWMNwIpQ1DpLzC67CtW5/tW3L2gkH+zib+liuipT2p0wOrmujAmKBpTEDCKN5afG3eCrpu1rmyRWeyeEurtc4i68p7icaOEDV3Ep9iRHquL+t63iCwRFsBqxp5ecUpCZU4Se/m7f/lTcvWet7BRZUgb/B+6vQWvQy8kgPwUvCqTjMs0iad9pbAw3ZgABbVr7wyVomZb3SVUQJcIPi7Z7HnpReyO/v2bsy5XkbVnWpX2A4MwAJMwBbFAOzKE2S5zq4RFfjd7x/YdujI0MNvJRZE+zuRedgM24EhqrcUozFt9sIG3wsmqGlm5HOAb+uaa2l06MAAjhCeX3zmghWNqUTHqfLJHFx/aGRs+y9/c//XH31s85DNhx8afxGj677QDVt4fgJezs8gnpAE4GMZkGCaOAniaCxsTRiGZvDR2M49e9JT2juemTN7Zncqac042UnAyA8Mje5+4C9PrPn5vRvf0H1+Hcaub/BVNwDc5a/KTWFa2YCEGZO7U77FhyBMgJPk52O+8hZUI8vig2M+F8yZ2ubtW4bTab933tzZ7Q0Nybl8FmedbERg1DHnDxwcfGjDPX+6ZcPGe98wHJPHkYTHc11zPfYAU2QAKheMvplOCmP69LMkAfzlHPlZV0sk4AH86Mgh3JTvB00S3J5fg6X7n9+1ubG1ZUcLH8WYpjWZSZDn4ggc/5cfK/X4WcPOuUOHB4effGrrc99b/6MNv3u09+lhXjmFDsN5Qxt4AAm8EM2lXX4xmuCAyC9IXUto73znx9pwNpZzEjqej1NJm68p/pDA1r2EpSdcRxd8nORZOb5amuW5+pz5cxpWXHB+5/JlS86eMqV1rmVZzTrzi7ewPk83Ho2iRZ83eUX3+PagKPoygdgH8r/dFAVhFiq+1zSO2rxJZzmfz3VyudzowMDIq89se77vqS1bD+3buy+TM0zuPCeMnMVXWzhmwjecnG+YSV83siJr42oKK+H4xigT0LX0ktamhqQEL0loZBIci98ZMhGppJZ0c5w3dT/Jp8WuoScAkndH+OiACdMTlsWA+dgZ5V7wf0OC+zV9U5bBmxQhwjRDIiAfjc4Ape75W32ZZw/jj/V0CdjVXXZdvgdRBivPlzu5HM9t08f/Fun8LyMOl+um5+s2z3vT9W3T8vWszfmkn03kfD0dgAcJ/I8VvhwIMBF0HGyIsFTINTPNn5jLfYEt0CGYhQLNYaWsEGurw0YpY0LDuEwazLISAFcADIDJH/J5AIVrST23KQUP2VAH56VuAIctbJO0jW0MbLUFbCfGACxy+YtsgBRmU8eHArwFBiP8CS5jwpHRGOtKccc2n44lZQc+vy0GYLgzrvyEQZrJCjiqOjmTeLYEA8j35PMOO+eTa8knPH4Byd7AtfzxNj/e8ci7LuaEJD1olP/LAgCNO4AFiZgcGHnccwQPiQvA5+8ZvLQJ7UAG/9SGDhg0Pcn9jDEOXOFBwbEYsEurjxqjssIw0nAnkc4EjEW9QNd5GWEvgHsFTOscYb3AFdmwqCcoQ3WXRz7vDR67rauxwTrmqClHV4IFYAkuKIeMlM27vOyjBnhpAwOOuj5sLR39ABNWhbTEqjCbiIx4Sypdgs/KqnkBbxTkyOv8pCosdjffogR/GmhYHh+08qmm9ASEsoRgb+AhC+ICvEFz8Vkfc0WGYK9Qc18aghEJUvA4rOfYq/hRGiMON1FkapopScbBpRxlrpfgOTYXXJ+DD7yTU+AFlUdfYjVs+ZmMfBqEK/DrYtbLREiGGvnbP1c0NvBa4rNB/CbHTiX9JK8IPm+UEGGxKoQk+LwYJSyGDNAuT0eeEojXCZ4yeSLg8oKngiIjj7roEgUtXR8jz8BxWOsgbsgpwPt3uDnc3i+AD6I+XN8RKvCpuY/RNy01+ibvANn1MfU5/Q+rMjB9ehaynQAAAABJRU5ErkJggg==",
+  "connections": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAAC+ElEQVRYCe3W2YuNYQDH8bHG2CbbjDDGjeyF3NAQypIL6yB7iSgXlluKGxml5Iooc2Fp/AOUZcoSRUSNYoyJkjF2Gvv2/Y7zns68zZx5z8x73PCrj3mX5zz78yYn519Ph5gnwPoGIBef8At/JYNppQxvYKM/8Rh7kY+sZgG118OGw+xINaYhK1lFrT9gw3UoxUKsRDm+wndPMRGxpoTavsMGbqAAqenEzUw8g508i16IJXOoJRidjTdXsZ2w7Bc8wUa0Oa7nKzjyO+iNdOnDy+P4jNPpCkZ5N4FCz2Hj99APLaUrBdbA31xBo9lqz4OoyaPgCdjoI8zAa3RGurj+Hk/TEXYomUw6sJVfFaEeS1CLo7DyYwhvQh41xH1QmLj242SnM44drYLneh+6YANcV6dWDzAE4fTnQQXe4mD4ZUv3VjgSw/EeNjQFwSe8J9c74HF0ql1jRxykGxdb4O8qMRWRM5CS17AYxfgAK7Iz7ZCatdz47iPWw7jWq+ER9HkpIqcvJR3NN+zCOAQzMIvrYAa4TOYCV87CZbjZlsIl8ntxDt0RKR6TU/CH9nwRclEN94Abr9FO5t6sg7PgWrvuR+AAKhDluFLsz8gO8Nedbe+Xww1n9iAYkbMQjh8oO+BMDcNmXEUBImcuJe/DkW6CIw/iF+0hfOcolyH1GDtTduAdLDsZg5BRyijtOXc93QfhTOJBHWxItZgP45S7B25605q4Tu56K96GYOq5bJSx3J2B5Q4l3ozmr8vjh2Z74lnGf0bxi1uw4hI0tdN5nIwbzePoNNfApbkLz37kpK6h59UpNB6Z1HcND0P/uBT5uIgieL8CLmGr4tE6DztxGH7l0sU9UglnzKkvRpuzmxpewGM4Hs3NQh7vbsPGnbnZiCVDqeU6XE//s+GGC3fCc30JNu6HJjgFXMYTz3MVbMCZ2A9HOB07UQs76FL5LchKPAUvYSea4kabh6xmDLWfhJ/WoBM2XI4RiCWe45bSgwKFsGwN7MT/xDYDvwHMx8BviwyTdQAAAABJRU5ErkJggg==",
+  "dns": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAAB+0lEQVRYCe2Wu0tcQRSHV6NiBLVQEVPEXjvRQlBsVEQRIU3KYMpU1vo3WFpo4QPBwkpFEawWbLaysrJabVRMiK9kfWHy/WBG5i537q53byG4Bz5m9rx27plzZ24qVZZyBd57BSpCCtCFbhiaIcweElJQdY1HBvbgX5T3OMZTuIVcgvwh1wVMQ0DynzCNdQCOYAMeoFT5QIJ+6IOf0A5/IVRu0KpEg9AIDTFR/C58NfGfGVUF5e4Ar8hBtHk9ijOs4nYHacf9hLlydzu6VKX7w5k/OfM40x2CzkHbaOXZTALbXmWteeMIv9W5cUUPMAP3MGGS1JkxMPgWMI+XypWkfAxL5lvAAs7eTg1LVITuBz5q7EixTdgS6VXY2IPLNow6rlnmyi+bV5JawCb/oFwHzj9ljS6wAN9b4MTFmq4T9QvWCkX7emCIwKtCwRH2S2zfjH3MjK9qwmWCVMIkpSYsma8CSzjrJIsr2tpa0F1iD7VJ5vUQKXpqUepbMECOLfgCVrJMlDvQhNZoR7uAVquIOar5lGvfiT82usAC8rfgEadq+AS/TQDDq0U3YS/oddTeqwFt+XU8v0jgYkB7CJ2g8i1CEt8D6odBmIIc6GrWd0GofEerUqkB7XYkMaqyZzALAcnfghWsqopuwyZI6qDSmZKBOShLuQJvqwL/AWjcg39pxi+jAAAAAElFTkSuQmCC",
+  "kernel": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAADOklEQVRYCe2XS2yNQRTHb1v1TlCReCSalJKQUCshGvEMC9GVkNgQYVNWNhIiNiywsSAkFhK190g86pFKG6l6i/crjQWJVxGkper3/zInmTvmc697745/8uvMPXNmvjPnOzP3NpP511XxFwmowncllMMr6AcrYDw8AWkBzIZH0Asl1WJW64T9btVxtA+hHWwjzfQVTC3kJe0ipgEYJ4F2a5pLR7udA9NhsoMmUwc/QLsfDPWupUn0nb/RrJQ5h7BpwLAabGcar4Fp8AFaYBjMA+kE/IRloDmt8BZMPXT2QIcZcrUHcegrMZtiD017BYOc82faJhdIbH4uWyUO65yTrZk1Jy0Ac3pDZwcoG4XIDyA6P1cA3cx67WaqIEdAWt04t+T4qU7yUhjAKmZNBBVbKJ1xFVmuAFSMh+EO+JrPB2XkKpzzB/z+DT7oOGkRpf0+mPbRkU2vpTOFLuezntZkxaw1dRyP2oDaMANnsOkimQnV4GuI+3CE9p4/4PUX0VcWh3o26yojD6DNDGrDAHZjGwO7IAwAU6KT/G1x/bBRpSuAmC5gPAQv/UH/ppNdD9eDYzvQeDGqYvIEGOUvEmZgC4O6guVYai1kwSmgAtxmi4cZ0DFTpP3NoYTtQNYaDlnZDTOwE4ca2AD60imlVAPH4ba/aJiBaww2g10+vm+x/acscAke+wuFGdjIoN5/7CKyefV09E0Y04yY0dlUAyOhFZqc7bdjuJYBFUpMPc64hlYXTkyjndF8fR/dLUJBpAagXzuqgSUQBqLq1c7LIE1Kby90RBwuY9M1fMUfC1/BAQZ1442FMIDT2HQD/ikAhpNr/Lk6gVSEe+GLbw8D0H2t3wC6syWNiz6Q7RnkqwocKz3nbvpZD9dYGIDnn3R1a20HBVCI/ACi89MC0DeipItja9Ir/o9lNWultAAu4qViVBpN+p7QEdUr0mWiG60OpDZQlmaB5tyFj2DSqbhuH/w2raC0c53pcs+5gX4j6H8BtbWgopWWgnZ4CnTlboZbYNJYO6gOCtZyZn6FY26Fatp3oIq3TOmhXTAV8pJNzMf5E05aXLt8Ad9AVX0WboL0HvSr6jxE3zn2/8rKwC9q/qt/OjevNgAAAABJRU5ErkJggg==",
+  "logs": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAABq0lEQVRYCe2Xu0oEMRSG4x3EG2KhhWCpjWApFlYKNpY+g5WFNr6Cgg+gT2BjYWNh45baWQgKYmHnFbzjXb8fZ2DXTWaTWSxk88O3c8k5J8mZzOaMMbWuuowEqG0UhqENsmxpLtEXV1ewB4clLZ4X6nATXkDB8nKP7zKEDB5zY+bgDvJ2XOx3SZxpsKreeteYMe63gtI3C0rnCnRCiwft2MzAAyjOBFjlGkAP1g2wDgfwBh/w6ok63klQnF6wyjUAOUmPoI7zSI9BA5Eafw7lv64BlFv+0Z04gJiBmIGYgZiBf5GB4GIi2Tbkp61b0sZklXOXSqyHOA6C9vcp0Lbqszuq867E55PjNQSpgHVxVVPN+QWxJl29V8qA/M7gGFQf+kiz74YRuIUl2IYgFbDWrLegD0Kk574I76CqOHOSld6CDQLcQIgUcwBUvqmm1ECccg3gGQ9loB8yZ2CJrEV3Ds2gBdwETrmCn+ChGSxAB+yDClMfaVKqKYU+alZhHoIyOY6DVm81qz/1fSLOGliVVr+/G0+5cQR671Wip38onAZLX0daS7vBnjXh8A1WYoya5balIAAAAABJRU5ErkJggg==",
+  "network": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAADzElEQVRYCe2XW8jPdxjAHcZynDVZeh1ibTGnuNiFC6XWlpTjhZir5WJtrRgl5/+WG9Qu1lK2NS8Sq0kRhQgXstrYkDLZSzaLscVkG4bPR8+jb3//98Rc2VMfz+H7fA+/53v4v9q0edql7SMWoAP96qAL/A2/wg14ojKc0VfC93AL7hbcwT4Na2As/KcygtF2Qzlhc7aLHPe4q2jHAEvhNjjhv7AVZsAcMHYFZkJ1RXKB62lzm1ot7vFXkAPtwB4aowxD/wl/wWhwEvOuhZ6C/gxcsPFvoSe0SjaSbWe/fnbRsyP2SbBtGvSGm3AKjoCVMEcZD1chF9HVYEsky+vB8mtK+QjHAddGcEH476N/g4aIp/Lg5iI2ZLApPYBGS+skC6sS++L/Axege7TlV1ti245GvFRWIrdDu0nJ/XQB9fBMkb0a2/g7EesV/oHwXfgPYVcrz4R9j0Ojb48D5mn+JTrsQ9eBlfELG8ADqrg9DloB5efgvlP1j19urrxe1fbAfTcSLKMl3Ru+Jz4712OnfIhhfEIEDqEtdbfwVc/BCsgPM/8LqClbiJpQidb26OWQk6s98YNB8VAZG6SDfAn6XsfF8DH8AcZ8qnMLG7Bryo9ETS5fMA+esWrOEbsScZ/nCpSVynwX4M2xEi9CxmteyeuRkF+Ie19y5ZZRezvk1coBa+lZ5HWCUvKGvVIG086r4oErZR6OE7xVBrEPR9wD9iZYiVzINuxa8jtBc0bUasyv2k2jNyLlUww7vZaB0OYZ71HEh2N7W7xFZdyUtuAZss9L8JAcI2KjeGimgrIVjPXWKSTfjCFFTLMC5m+EUvrjGLfSz5YNaeeA5wnkSvdg58JeyMTQFbQDTgo/le/EEbBtUQS9mp9E7ETEHlL+rNqpAUbCftBP3sPuCSlTMGzbCf0yGLoP2m2w3Qrm9up7PWuKVyOv0ozI8HD9BLmI29jfgefChyfjTmbudFgCX0MeuMxJPYq2RmUVLSY6ae7T2oh9jv4GboWfAzamL5O3CVxw5uzFblKep/US2KEelGWgn3vdGXs0HI24bZbYV3M2TISXIeUDDHOsnlvbrDiRHWQpeBu0l0EpdThrwAN7Fny6q2UyASe2v78dLRb30U6yK/RBdC1ZR9C8t6sa5+N75WzzTLSDVkm5CAdx78sHKgcbiGEVPIhetzGQr6T9NkNHeCRxP/NMONgZWAET4FXoC77r/tFq+8XQ2r77c8EX8LHEg+ntyCvq4E1hpfyptjLNSmtW5zthRd4AT3N/6AL+18zyH4d9sAWsxP/SogrcA3DfYqpY1X/IAAAAAElFTkSuQmCC",
+  "overrides": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAACu0lEQVRYCe2Vu49NURSH73hLvBMiyMRUDEJFQRQkCH+BQjUInZaIYjKiU4oCkagoUdCYQkKi9QjiFWZIxPuReD++7+asM+fue+/cM2YSzf0l39n77L3OOnuvvc46lUpb7Qj85wh0jOH75+FrUubvG+2rMfQ9rKsVzPbDAAxm2L8C3TCs0ghMwboT0vFmTsYxcQaWwWV4D2o2bIGb0AO/Qb2EsKkOpC+6xOjK6ky5y0PM1sFx6IVfoMZDH+yCG9AF6h2sz1rvKxOq16HLYroLhm5b9nToy97A68T6Lff6nwvhcxb9iZArjcAiZpbns607HsFpMPlOggtSc2A3fIadEBqgcxf+xEDauiB3NBI2Y/8CzPyvGfZNyI1Q9JVuuHSy4aepfMFMWAKTMysXch8+QuRFNlXb1K2odrp6Z5g9Fl+ifsI9qMlm7rULf4Y4Mp/uv6uLR++ADot84X4vjFrpV2A1WwWxkwP0LSYn4AGoqdADx8AomO1l9RhDP92m0iB2aqjlYgPrrZnd1ayNZ1q15sb8oj/Prajit2wUXMD0okHWn5a1EakGJg2H/Cz9QnKlDiwSUTQ0Ogzb4To8AmW53gY/wHJrESorbV1EaVnTz4IF5kOB2/Q3waiVRqCZQ0MeR+HO3YnnHdKP9SD8Oef3X7Thtl7xQP1M+RGPrRPWQBQiz9mf0DMwj5oqXYCfpWc8Eu3A+CiY4VF8TG4Xsw/OQcjo1SRhWgfWYrA6rEu0vrAXnsMRiOroz+gguDCPzuNRT+A8NC3PT5n03MpyK7PdT5vqEAP6ib+ffXe/EHKlEehnZkM+27pj3fgO3WCBKR7B0mzOhHVjypyIKFUHOqrX2otJVVY+fwqsC4MQ37hht55cgD0QMiGNRK44m3yAjrsoi2d5DUy4GeCCfNaaYQnvg08Q/ui21Y5AbQT+AtfPr8G/ahoGAAAAAElFTkSuQmCC",
+  "profiles": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAACDklEQVRYCe2WvStHURjHvb8UIjLJopgoMZHZYJNkYJBJKQxGBgOKicFs8pIYRBkMShYxyEsp/wAliby/fL51Ufee8/ud63cl8a1P9/d77nOe85xznnPuSUr660qOMQEpvKuDKsgFk+8N9l3YhkiVQ7QVuIdXB5bxyYbI1EukK3Dp/N1nEf+MqDKYJ9ATHEE9ZEGqj1X+q/M97/nAcwbk5yyts0lFGBVoDvbhDp59qHNpCiYgHdpgEkz1gjkoWwLvo1CRvQSbBSwDWDR6LUEXjICTbAk4NfY59fB/CTKhH/ogrqJM4JreNPp1UBJD3n8edkWZgHq5hA7YggIYgxawKooE/DHO6a0VVLwq5nGoAKPSjFY344Xn1s2zzNdEu+AQdIoWQjsMQkCJJLBGNE13jUcguGfQ9vQn+OGbSAI6I7RFGyHvI+LnD23JaigGHWRGJZKAAi54mIJr6nVINYP1YPIXkCnQt9p+VQKbTMUjaN1tXPFOU+6sMDWgojuG1BjRb3l3EON94FWYBKYDrSMw/HgNhJmBUQZcC7GWQJ/vYdgBJ4VJoISIpRAvAdOhZE0mTAI6diOXSw1YTzGHbOLGtzloO+nOVw76mHxFaqf2iqPaMMq2BKd465bbCfmg/a9bsqv0IdJtWh8jHU66XYdSA95noOwTQSfmCah4Q6uJFhugEXwlCd2MZqES/mWdgTf4hYZfszHT3gAAAABJRU5ErkJggg==",
+  "proxies": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAACPklEQVRYCe2Wu68NURSHr/dNEBFRXJcCUQgSlWhpiU5HgUYikYhEJTr3H1Cgo1FJFEqNkkIkIhFBcyXE+3G93993zJpsk8yZvXEPxfkl3+w1s9d+rf2YPTIy1D+OwIyW9hfyfRzmtOS3fX5LxiR8aXNofm92wAYPwXaYDzOhRDb8EE7ApZKC4bsPwwq+/wGfKXsTVkOnmhG4QYkNcAeOwRPIldHaCBMwG47CcSjSe7wd/UEYBaekhAX4XwbrOAOdsqepbFTdhw89q+xh+J1CFXX9fGt5NjsQbl/DSFIjsRmWQ1s53e3EVbCO3WA0XsEV6JzSWHw7cE61ipfr8AbedfCJfHeDafi6PW18L/RVWwcuUsoRmf8NrDwXOxP1TmGvhFaFYxoBz4OPYN45WAaLCliM706IAezHrtVvLsNpCcbc6uUk6YPIKEgv4HsL1sFYWi7npEs7+SItXGA7Da4f5WKuldOB2nk6jGEH/tsIDKxjzYbc78q97uqfBU0fPv09pVvMWu+Ce/UwvIRH4DkwMB2gJX8ccSKaTibv67F/V/6MrG8iraAZgdNkOuJd4BGsnsKKnjXAxzza8kq1FrZARGTaI0BbPbkY71V2ejFpRqxyyUpc0MrB1MqpcApvz3J9t8Kz6p0kS947l0L8hn/5n+R04DmFb4O74wisgfixYHbKkW8C15bRvAbF2kMJp8QbjheSWBO5qde0x3Ae4teO2f9u13OoHmdJ7f02GIOYT8xO2cnX4MhPgTepoeoI/AANEKH8WAbGqwAAAABJRU5ErkJggg==",
+  "refresh": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAACh0lEQVRYCe2XTYhOURjHx2e+iXyGonykSIoiRFlQo5RIbCZZmDQ1ZEMpasqC3RQbtkopeysWspFoGExTSsrHGN8xDGN+v7qn7rxzXvd9771W/OvXec+553nOc895zjn3bWj41zWqwAQ0Y7sCHhTwkdt0FZa/E87k9lLAcDK2T5MADORUAV+5Tedi2QlhJo7m9lTAcBa2HUkQ3yhb6vU1ok6D8fTfBOtgMYwBfexPyj7KY3ARStVUvLVBD4Qpr1Z+oc9GKE078NQNAxAG7ef3C3gIr1LtPjeALVCKjuDlHYSBb/B7LzgjQeZBF9jHPGiFUrQHL29Bx72wC0ZDWrOpPIIwuOtfihbh5Rno+CWsh5GQ1hwqnWAfOQ6l6SyevsJ3aISxkNYkKk8gDF7qQbQEx3cT55cpp0OlVtIQBj9d+bBo/TAOnoNZvxaqXVhNPNsHpesCHj/CPXCd/6oqE8vB5sMEeAzu9yLypNwAJ2FmzFHltrLPRLDdLfgLimgGxu2wFHyZczBEsRmwo+vvlRt7PsRBRsUXWZD0id47sQFeY9AHCyE2Q4m/zMIBp4Cz8BPewDDFAnB/fwYPH4/caOS0Z8mbczM4xg8wp4YpFsBtern+JuJuMCfyyCU8AJ4XPXAfapLTfgXMBW86PzxjgdJcVfo4CA7ulj4BdWkrvV0zHdyEeVCrDHY1fAB3UQekb0+qtamdbt7tBnELDCIrHzw1t0H4RjCht0MujcPqOrgjDEKnrTANYlpGo3eHS2f/99AMf1TWGxnEeWiCkIwGZKJ2wSfwm8D/CWsgyHU/BNdCQ9GyEQd+frmmvl01fPursBxKl+f6TrgEJpb54QHTC3egDZyJ/6prBgYBT0uXHP0asX0AAAAASUVORK5CYII=",
+  "resources": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAADWklEQVRYCe2VW2jPYRjH5yxj5BClmbUhOYVEZFxxoWjKhdJyuBEXS7giWbmRooQrF2uIiIgSZbQU5RAlbC4o5zLn85w+H/bo17L//2c2N3zr0+99/+/zPs/zPu/hn5Pzr6tDCwswhHkboAw+QB38FeUSpQJewdcEJ2kXQ5tqNt5r4QsY3JXXN7btv4S10A1aVYV42wMNEKs+SnswdIV18BYcM7nrMAv+WDpfBY8hArvXc6AjJFVAx6TCzmSrYBC0SJOZdQli1a9pu9Lu0JxMyuRMMqrxiHY5dIFU6oXVRngCsZojtEdAO0gjkzRZk9aHizgPoyCrdmDxApx4A0ohdfbYhkzWpA9DVKOG9gDIqGOMfgIPk/vfA1qqzkycAXfBJK7AWMgoT+81MAEnXQCd6CytXH0+eAg/g37eQAW0h6zyQamE9+BkuQkjIZuDPGz2QgT267WcC7+l0VhfBrcjknAVK8Dr+StN58dbEPZ+vQVLIfWTn4vxGngI4eg+7Y+JvtdzGoT60dgJsW1+H0DM8cU8Came6i0YPgODe3gWgU/rGPAUR0UMUglrIez97R6UgSueBGdAX45Vg8lm1HFGDeKEZZB8193/JeDqHI8KRYCt/NYbQj5MU8CFaHMVxkNGzWM0uY+n6JdAp8SsvrS3QQPo+BxMhKT609kOcZDf0d4MJpVVlvsQxB4axOtYAF6xkIkURafx6wG1EpGclboDiyHbDcLkh3Tiya0Hgwf+KS2AZDXo/pTlPQth79eV74cCSKVhWPmv5kQdvAIfJk9yOD5NO/mi+VpugqiYq74Nsff2PTelkFX7sIjgB2gPB0s3FXxK44ExmHu6HHQeyfknVg5WyQO5HlyE4xehGDLKoHFwKmkXQuxdZ9oroenWRPBdjA2EkJVZBXFNL9G2whk1itETECV3RatBZ6FBNHZDBPapnRmDfDtACVixsPH8zIdUysXKMkbmOtHZNNB5qIjGBIgKeUPyoQrcd+dZzYMwFH5b7v8RiC3Rqc4NkryOdL8nZrmfg4G1tTKpDh52zcpAPk61EKsyiMGiGh7Qq2BgeQsbIQ9aTT3xtAXihhjI6+mVjcA+4dUwGtpM4/BcAwaLwH49rGXQdGv4qfXloVsIdfAUfHr7wH+1qALfALPcGHkAMLPoAAAAAElFTkSuQmCC",
+  "rules": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAACQ0lEQVRYCe2Wz0tUURTHJ5OkINsFSbQQgkqhaGerQaJVBO3CiBZtBMWlIEiBf0ILaaGboF0YIQRR0CICwVaBWKBM7cpfqdmPqbH8fId3xtPMvHlv3lM3zhc+nPPOve+e88679/Eymf2uA2UNOM91RxD7i/0HsmIG3kOUDjOhG46A1hdNgf2JfQZ5KKrZnMDexl4FJbbkspvwGEYgSm1MuAdWgCWXVQHvYB6KKi/gGNHTwZg3f7j44gM1fCVpAeukn6oxrRWq64zY03s7S/x46F2VA4Mh67whrk6U9N8F0dewWBrddg7hXgO1NUoXmVDt6XXfE9B+qim9a3v67/hrwfUn7BC0QpiyDDyFAmiNz4GV/wvOQqR6mGEFjOMPw8cgtoJVEdU60UX8VTBP71kP0gdWxDR++Z4jVKkThPTO9b7OgJLdAR1BFaZX1Ate7Vw8B43/hgfQCQfhLuieAYitG8y84mZroZuQAyXRMboEks79KNj3Ygz/FJi0edWJkxZIatW+ftC+UBGToO7o5KyDYi9B3dg1HWXlR6Bk2lS3QCdH1wuQhV3XBTIomZLqq6YNJ/8+lB9rQjsvfdsfgpIa3/DPwZ7pMpksuewLUGF1K2nLpsj01WWzI+hC8dykBWyw/AeX4q3z63KTFqAkOZfJ+y4c7aYpYNUt730XjnbTFKDvgClvTr02TQHa/SbvWyyWTVNArARRkxoFNDqQpgP+5zLxKYj1jxayk/Xb9gPmoBAyJzKsX62kWuLGZZgAFdNQog5sAVDQiDO1ofpNAAAAAElFTkSuQmCC",
+  "settings": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAADZ0lEQVRYCe2WR2hVQRSGExtRrIniQjEoZqEgKiqKEYJGVOwFDcGFbZOFBRsRgkRBcJGNZSGC2LJw4UKxYlsERBTEBASxRETBXoktmli+n8yR4/iS9xKTlf7wvXPmzJlz586dufelpf3rSm/hAuQzLg86hvGvsOXwIrTb1Myj+o8E3CNmE2rTCZwKF3+CvQxX4HuITca2mvpTqQLq4QTkgB7ZG9AKFILpGo5ipaCcFfAIaqAYmi1dvBr8UtfSPuJi/fBNZTjK1WPQivhx8rdDyupFpl1cF90Mt8EXvU/bazYN369Hsg9Ou7jqpKRNZKnYF5gaRnTClsBb2AtjwKszjSKogkoYB5I25TFQvTroCkm1hgwN0PPrG2W3j9pxU88/ztHEVe8jaKJJ1YOMp6BBOtt/o2wG68Kqta05hQrCIA2cmGCgJrkMtPlKIRcS6SRB1dCeykiUEMd6EpgDu0EDxSLwmkZDbz7rN6uj2t0n4tvxvIu/FkaBHlNCLSb6Gayg7Evwz3S4y3mOfxjOg43RJLy0StZn9gaxLJ9kvj339wTOgY5NvNuPE1OhSsgE00Icu8AEC2K7gG5sD9wEyynG/0PWqTPdmD7QoTw7nj5Pk1bfFh+M/Araytlh8XbmOPvN+d7Vo7Bj9Mx3BF8rKHVrMAl/6+Oon4B1ziVpLMRfNk1Mm0kqaDC/frV5tTmlWw3mt98+tObD4BCt+603NC5i7THI6vweCn1m1uGoT5PVuR4Kk+A6KP4aNBnTCJz4Na68mZbgbW8aO0F3YJ9X2UFg0mOwz7EKeWppT7fEYHe5HG3uC1AY+po0w+i14uujTE1CK3EHNMFPcAJGQqzHBFTnDPjjHOf90S4nooHaWHrrNaYOjXWEeBFWdbR/RodYUjOeDLv7lJariYra5FdDPdmUtJUsTeAd6EViysTRpzrbApFNp70A9FLyWkXDbkj/NZJKu9oGXMLXJJaAXsuKazkPgtcQGvqPaOPO4mvz5oP2iOJVkLI2kmnFapxvMRXVnxTTahzrM6tT8TXEH2L9aaKZXBtIsWLa7fshB7QCiueC6SiOYsqZAtWhrdgDGAgtUh6jSsDvYC2lCh+AGTAL7PO8FF/KgOWgT3AWtKrKqKYJxGhlBrTqlRoppjvSG60ObBJagZXwX81egZ82kwxek1QQZgAAAABJRU5ErkJggg==",
+  "sniff": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAACg0lEQVRYCe2VS0iVQRTHv54SkdjGpJeBgVBBj41FRO6CwEJpEUSLaJMRSovCRN3k2p2L2lxsUZtqE61bVbaJFhUiiBgtipAeZNDTfn+cc/m8d+a7fHeurjzwuzP3zDlnzpyZbyZJViSuAlvj3OO8D+M+DxdiwqyOcG50vlsiYiTVJrCRSXe5ibUNm11/SZv1RL8M4/AHVP40r/k/AA1QczlFxGlIT2hJ/C7Rz/JfidZMhoj0DzT5R9Aq98BpkK4PmuEKTIIlOUZfVYuS63hbwNv0N6WiqSqWgKnX0emHv26sYAPVtO04WSCtulR8CZjNGTrme8mUedpVGL8ErfBuwPEQep2Ds4HxQfTy/wT1AZug2vb3OxZNQask2ZAxpv2fAiVxI8POO6RVy1H7HiNXcVacV3mDzDjHjryOJfa7XRx9RekDXDRbW+wtfFb6vHQ77nD6dtp9rv+V9hbocGXJOQZ3OgOdJU2umMPwwVGgLZPPaFSuLA6UeS1W6Iq2CyorTvFcpStwDOcWUNYPQFn3wDuQqAKV9nIOmzbYDpI1cB8UUxfVe9BlpkpkygSjWoHKGSMHcVacX1DnC6RV+uSJU3b6BnPoupztc9qfOfySIxgrc+3n3gzH/YypzD7RqzgLinPRZ1BJ99g5P6X1PSrH3Xh3INAdNz5Jmz5rAfNydSuqb6AV3IPSJLLegpvOT5/sCahaNImCKIlnYHcC3cSXwDb0OvWyF9cgWnQbWiWUzEM4D72gSUZAh7UAP0A6nZ0eqJloOx6BglfiBTZHYUlEl8wovAG78XTVTsEYnIRlE3uycz+16QxDF1HaJtTXVkisXfiX8zcmAZX9C7zNOeeK+aIK/AfGnqqRNltHsgAAAABJRU5ErkJggg==",
+  "sys": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAADy0lEQVRYCe2VW6iVRRSANe1CWhGFlSc8FlmZVmggUuAlI7CgCFFC6jEUKUjPQ7744uVB6y1CFENQwox8CLQHTS3onl1QKUpPmBWmlGLHa5b5fdu1ZJyOe3fs8lILvr3WrJlZe83Mmvl79fqvS+/z3IALmdcG/eAY7IEj8I/KHURfBJ/BCfi94CT2DlgC4+FvlTuJth7KP2xlm+TEv5rFBQSYA7+Cf/gbvAafRPtA6B9D70a/BIej7ZwV4DH1WDzj1ZArXYc9HOaH7y30Y2HrWxr2WvR10TZh52+Bq6FH4kqc7Oqfjpm3oT37H8CAk8Ax86AvvBftKWjlQTgImUR/nbW4zbXMxDE1nFa2XAId4B/NBbe9FBOdFY7ZaOP2AY9JuQsWN6wWPzfQfxTMegP8EnYX2j+xbxwMhMfBcQvhGhgBnaDPBNWyEfI43JWmsoJeJ30IvhE3g1erLKwM3Eyb7Bq4B5SskW3Yxu1WBuD1jA08vhqRAV7Gb5KbYRc4di+8DRbtC6DPwivFwsxF3Fd2lPYMGk7+tHSG/U70DS76JoXPIizlJxr+Wb3SF/EZfxmcEYsl5d4wvOu1DMXhk/tN3dFN+0t8l0J71ZdxJ5T+MoHbo+ODcgD2RXAl7AZX0Ep2xYBrq4EZdzD+M1fSa5XSFsZD6LvTiXY1ymVQbvetDe/pW1H6bwn/U+i66i1O/9Nb9BWcJXa6wn8Dvy8NKXfAwrkcOsDtTnG7lsPX8Ew60aPBsWvA25EyDcNKnwteuxSLchX0gUPpLPVWGq7+kdKJbZL6d1b+c92CV2L8qGp8e/h9lC7OvrII8/rl45FjPJp9MAjKHcv+Wt8Yju+rjoz7Bf7j2VcmsCGcrqy+w5/j8wt5U4w5lzKeRXgQ6gQmx6T1of+gPOsucLunVr0+x/o3w5vQCZ6jPr8Pvg/vgnddX145zIYM4ze/ByPD1616Fq8BLDjPaQy8DidBf+Kx5NNqAm5p9qX+CN+j4G6ujf6N6Kbig+N5G8QXLYOZkC/hCRgOSl2EV+H7FpyzPbS2911t0iPgLClrwA6/30/ECL+E++EBsLCeB4twCnQn7tb14CpN0q22doaAsgCy0BuOZj9z6MzVL8f2ONrgZ/DsLbRyB66gvRM8qrGg+Gbkub+KXS/WMU2lTKKTkZ7ndDAxt/XJsJ9DvxH2YrQ78X60Hesj5ffkvORhZmVNGMxELC7tXJ11Ydua+Ths2xZnB9RXGlfPxML0dnSBgVthQivBumkpPcmuP9HckfvBam4Hfd6O72AbbAK/DXvhf/lTO3AKrmFIbdn4XrAAAAAASUVORK5CYII=",
+  "tun": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAABzUlEQVRYCe2WOy8EURiG1zURcYlL/ARCoSEhKPREwQ+QoFOISuE/KFSiWb1EpaVQEZVk6WQUSAghsXGJ2/POnjOZneywuyebSMybPDPfOec71zn7fZtKJUpO4L+fQFWBA6imbgyGoR1UdlGWzhnYhafoQNEF1OKwAZPQACq76pMBXuEMZuAaAkUXMEfLOmjyAziCZyhXdXTsgQn4gjQsQKw0qRy3oAtaoNmRDvovg8Z9BG0uVg+0yHHUeOhTTBt7hPe8sXt5L0G9Kf/2asLhBTR290/OchDaveTBrQy0B/ocats0ti5qsbrAUWMPhDvEXTJdHGkR7C5XsbX6G1iDEziGYqXJpei9y9Wapz2BTlPWAu0ia7B1qST9NO3C/IoiHh4+Gn8w7GsHD9eF7fdQ4QNbSDqhN99yfLgGGcfp3aNcsoDkBCp2ApX4ddgxbUDyF28r7U4UaiUbinMl96eClhKbpJwQKBqIzmnpgynwQHnchmXMkqWwq8nHQVlVwesKAkUXsE2L8vcKNMIh5K2YcinS+MofSsfSPtz7VsyjlfoduASbPm1+KPetcH4H2kw/5KlQZmrDYxaGQP8JlYRclKVzBtJwComSE/hbJ/ANMQZddUSFxCYAAAAASUVORK5CYII=",
+  "usage": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAADDklEQVRYCe2VS4iOURjHhzEujdyabJRbIcmELGSnUJopFhaSYseSrORSs8MUko0lE6GR60LCRtmwcJmF65DLuJP7uPv9pvdMp8/7fu/7zbDiX7/vnPOc5znv8533nOetqvrX1aeHG1BD3CiohU54DB/hr6qe1bfCZfgKPyN+0L8Fu2EO/FH54NMQPzCvb5ILeptFXxbYBN8gfuArxifgfGK/TnsIHibj2HcvNl9TxfIdH4R4sUuMG6Ea1Gpwfr+DRLNoTa40ri44FG33RYt4uFZA6YFNSwC3LnkOPJghEZMf3DVT4GdNFPiU/syMmHIJGOItuQIhiRaNeRqHwycw6DPMhizlJWCcSXRASKJBYywPWqwmBgMTwzraC/FkD/pPiDkaxW2mX/oqu6dH0gv3u51+/+6Z9E7eDswjrA3Cvw/t3Hi5eAcWM9EvmWym/RI7VtCfiK83wdoxBV7DTghaEjqlbSsGs7SquRt5Kt2BYQRsAxN3HevHLhgB6gFov+sgTTcw6mBJLaKQgPViFTwH4yX8e7rdsliF+dQr+T5xMLiIQgLuWFj4Jv3GjOAtkZ+vqUvxGQin32tYRD5YearfwFrwnZ+ENMVfy0HBIU7gQ2IcEiZz2lPMe8DUWzgG3qIsxeu627/pKha30o9KUU3DMbx7D9mEMoHHmXP97zAgzW9P4qDT+DSHDNtU7JZs4x7BJChVNYaXoE9b6WQYL0scdNoQjAXbyfh1gLF+hBzHamDgnHhVU+XVeAc6ma33uhK5/eGuuyMeSOUhvQghgRkas9TMRHDckeVUxu6ruweu8QzqYXky1nYWymo4swaGJJaW9U6fHI35TrLGC1qvn+tZGadDrhbiERLopN+TJPwMt0fruF4TFNZGPEMSttthaMHoGvyskiYf1milH9cchvkqTcLtXA9jM0LrsK+E2xAebHsA8j7tuKRrEeb4TISF72M/A0fAiuiHLP4m6GdJtzx7C3olD6a3I1zRkERWazlugULFrJLsrBMe0PngaR4DteC7tgJeg3NwGKwD/1VoB34B+osBK5VpEDIAAAAASUVORK5CYII="
+};
+const appIcon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAeGVYSWZNTQAqAAAACAAEARoABQAAAAEAAAA+ARsABQAAAAEAAABGASgAAwAAAAEAAgAAh2kABAAAAAEAAABOAAAAAAAAAJAAAAABAAAAkAAAAAEAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAQKADAAQAAAABAAAAQAAAAACU3PoRAAAACXBIWXMAABYlAAAWJQFJUiTwAAABzWlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iWE1QIENvcmUgNi4wLjAiPgogICA8cmRmOlJERiB4bWxuczpyZGY9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMiPgogICAgICA8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIgogICAgICAgICAgICB4bWxuczpleGlmPSJodHRwOi8vbnMuYWRvYmUuY29tL2V4aWYvMS4wLyI+CiAgICAgICAgIDxleGlmOkNvbG9yU3BhY2U+MTwvZXhpZjpDb2xvclNwYWNlPgogICAgICAgICA8ZXhpZjpQaXhlbFhEaW1lbnNpb24+MTAyNDwvZXhpZjpQaXhlbFhEaW1lbnNpb24+CiAgICAgICAgIDxleGlmOlBpeGVsWURpbWVuc2lvbj4xMDI0PC9leGlmOlBpeGVsWURpbWVuc2lvbj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+CsHtO6kAAAnjSURBVHgB7Vp7cBT1Hf/e+y4hj+PVNAJGbJrSKGIpL7E0VSsik9LWYVqg00dmOtWZ1lbaDtrHNDNqS6cKlrEqHcsM/iEKfdgJHSdDwaBGMCEa0ZiCE4Qj5HFJSMjj3nfb72ePvSyX3b3d24O5afOd+d3u/b6vz/e7v/cu0TRNZ2A6A9MZmM7A/28GLGZCb2g4UVB587xPOO2W4rjFYqWoGWsGdB1ENkFIRGLC6Efvd/fX1n4+YED7ClHjCaivt57/wYNri4s833Q6bKusFmu5xUJuQSDjtq6AYuwP+xTYZyghJHoi0fix0bHgS/N372qk+vqEMUsGpLt8g8tGx4OH4wn2nWcETMAGjAZC0i/a3Tv43VAkOppncU+BA4zAqj8yHZI+NhiJxmJTvOVpBbACs47QMouc6vItC0eiY3kaqyosYAb2zBFqSNTX73cOj44fVfWS5wxgRwwaIWqzTp/tXh/LxxFPZ+KBHTFoRWnVYnqLi7bYrNd0dtOCY5gH7IhBS1E1Adu37y5xuZwrtZTlvJFLY7T3pYPUePgYxRO5n4phE7bhA770EmJALGrydjXGTasWlztstjI1fnr9Pw4eoceeeJ7cbhd9uWYFPfxQHZXNnZUultX/Pv8Qbd+5hw41vU2hUJgS8Th9b8sGXbYQA2Jh4UtKCqoJKHQVlFitFpeSklKdf2BYDN7DCfg3Az3d5aNfbK2j21feqiSuu+7N4+/Sb3fsId/5XoJtEHzpJcSAWNTkVbuAEEnYyMDqNhyJpKTRCnp6/fTjR56gZ/6yn6LRmJp/1XroQBc2YAs2QRiR4Es/8ZpZjEVZQ7UFEG84jFCQmybxAl0iu90uLtb/9Px++qCzix6o28h9d5Q+OnOeAxqg4ZFRCoWTgbhdTvKWFlP5J+dQ5cL5VFpSTM/uOUBHm9sIPNhKEfsQfaUqdNxoxCKzrMOQhkgoNNkCJDELg0WzbT7eTq3vdFAkGqVYLC4+RfBQQDyrJQvf2+02cjocFIlEU01eFLr8Aw34yhXlLAHhcDgVUDo4h8NOCR7FHfwkUTKRKMs6SoSkwVeuSHUMMOpAbM6TPWCKuvS0pzAUKjRl2YfUdRRUDVflLAG89uamrZEBw9CUFeADvnJFOUkABrkzZ7vF/psrYGp2MEbAF3zmgkwnIJEQ6DkescfHA6pjAAY+LGBivIDJRJARZVlHidA94As+4dssmU7AyY7T9FbLSXI6lTddvDWnqsrr6RtfX0s3LCgn/Fcj8CADWeioycIXfMK3WVIeag1YffVQs7gwkVZpclUEUF11Iz2385dUXFRI/sGL9P0HH6Vz3b1kt/E6S0Z48hXzy2n3U7+iubNn0ujYBN3/0OPUcaprysyB2RMDIXwvublKZsX4rakWgMGo9d2OKQAlGGj6X1n3RTF41CGwe+68TXFliJUfeJABIWHQhQ0lwnQK32YHRFMJ6O0boN6+QbLZ1M243Vd2DVfaf3lw6bx0XbksfMI3MJghdeQ6rPaw80AopDr42axWOny0JWUJTxnL2/TmDwHUgSffN0AXNpQIgyF8A4MZMjUGYF8ej2OFpwzB6XQQdnMP1++iZUur6XUOsP39U4SVYTqhDryf/XoHrVm9lFrbOkRd2FAj+DZyNqBkZyoSJSmVOrX+KRe38ZP916E36WDj62TlpykPCEteEOpB6NevvXFCbDUWrnNpBC8q8I8eDJKs0tVUAgoLParNX+5MHgjm7hjPDujDXq9XFBseHhZbEnZ98gTJbSjdoxsAgxlS7mA6LS6YVybu2LCb00N44nN4lF93z11i4r66YT2hIBDUgSe1ikz24BNTLzCYIVMtAPP2p3j/jmWpU6FfKwHDlnjVyuV0x5fWpNi/e/w3FAyGqKW1LVWX6SbK02NVZYW4dsgkq8U3lQAMXFs23kvb6v+o5SPFQ18f4YOQPzy5iz67qIrOnvOJvIrrF9CHnacoEAhqTqkpQ3yDlgLfSgOqXC7TvakEwPi6u1ZTW/uHtO9vjVTgcWUcE9D3Qzx94WljgAT5/QPiqY/WekIU5B80/UAwTJvuWyv6luqzvZpOAB860iN8AuzxuOnFA6/yABcVBzL0azUCz8GnPhJJs4D0X+mKwHFKhIGy7lsb6Cf3b+bZQ92Hkg2lOtMJgFE0w5//6Nt8AryE9r7YQG3vdXJzDonNGU8ZQLUSogQMAWPGiPMeAfN9QYGbVq9YQt/ZXEurli1WUsmqLicJkDwDGErn6Y95EdNO73Aizvp6kgegfI6HDQ8C0yIkCqtCLINxUFrBu8PP3bJITO6iT9+gpZoVL6cJkBAAaBLs18S9u39wWNwJDl0coUuj4zTBrSPCuznpfAABO/n0t5CfcknxDJo1s1TcFM2d7aUZMwoks1flelUSIEeKAFAWVlwnr86be1MLobyJwgSQq5qAQEyg1v44XRhXflnadqmXUJRIGO8noe8kL/ZDSuyc1V21LnAxJNADrwXEBMx0W2jnGg99oTzpjl+D0Lb/HKEdZ5rFQLYuXE2//8wdqVPlRHcrxY48xsc+I2QpW0yOux8lcpfmLGi5IdUWYOXvz3jZIZc1dN/UHaPmnhi5eK0zEBRob+fk25wLoXF62tdKOOtBwT3qJEp88Hei4BB/DOgk4UIbJXzHJVYWV4GSsSirqibAPzA0zl+eZf0KxstPHQdFMU5jjOfz2fxfogKbnUrsbl7PcvhccI+6FHn4acf58DTBhb+/JLfqy92UitoNYkAsavwrTyZlUrPm3Uh3rrltk8tpz6rtzZ9hJSvP6X0BgVaU2WnbUjcVO5NJ8NgcVFkwkzonBqnMXURPLrqbbi2e3NVZZlcS8RjAKyGy3XQf2aruTSZChk/vbTAUvfDnF/Y9deKtpgm9OpKcrad/6AAvXExRSOPjumgiLqCoUiysytLLQAwckOqDVu0CrBTnV9l/5e+MpIRkdcUYoEZ2bt4oqsRjgBkCdsTANpSPljMYt9y+frO3f3DkmN5s55scsCMGjnNyAMoQdDrb+vIrh9YGw5GJfAsuEx5gBnYOSKOJpYc79T+Unc1vn9zKn59qdNZMcK4tH1iBGdi5mEoA629ELy58o6X9p3wQkfctARiBFZgvY+dbs1RTg0m64IWXG2p7/ReP8T497wiYgA0YgZWSmM1GPqlfkzTovm5xzbx/Nh6t+9jX98rI2MQ57msBfj8X55LgT9WvSYEv+IRvYAAWYAI2Ruy+jHUSvMad0dHRQtXVDuroQLfw1G764dzly28pm1PqLUq93dBwllMWn4oOjAyPtbS819ew72k/2w4ytjhjw+cjuuduowmQYrBwE7NR0wAPMB2wka0dyV62Vw60WqCaOQlqasJcrzvwbB1O601nYDoD0xn4n8rAfwHEYE4R/tfzsAAAAABJRU5ErkJggg==';
+const sampleQR = 'data:image/png;base64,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';
+const $ = (selector) => document.querySelector(selector);
+const params = new URLSearchParams(location.search);
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+let previewLanguage = params.get("lang") === "en" ? "en" : "zh";
+let language = previewLanguage;
+let previewAppearance = ["light", "dark"].includes(params.get("appearance")) ? params.get("appearance") : "system";
+const tr = (zh, en) => language === "zh" ? zh : en;
+const text = (pair) => tr(...pair);
+const loc = () => language === "zh" ? "zh-CN" : "en-US";
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+const titles = {
+  sys:["系统代理","System Proxy"],tun:["虚拟网卡","TUN"],profiles:["配置与订阅","Profiles & Subscriptions"],
+  proxies:["代理组与节点","Proxy Groups"],rules:["分流规则","Routing Rules"],resources:["外部资源","External Resources"],
+  overrides:["覆写","Overrides"],connections:["连接","Connections"],kernel:["内核设置","Core Settings"],
+  dns:["DNS 覆写","DNS Override"],sniff:["嗅探覆写","Sniffer Override"],logs:["日志","Logs"],
+  network:["网络信息","Network Information"],usage:["用量","Usage"],settings:["应用设置","Settings"]
+};
+const modes = {rule:["规则","Rule"],global:["全局","Global"],direct:["直连","Direct"]};
+const coreStates = {running:["运行中","Running"],restarting:["正在重启…","Restarting…"],stopped:["已停止","Stopped"]};
+const levels = {debug:0,info:1,warning:2,error:3};
+const errors = {
+  validation:["校验失败，已保留当前生效的配置。","Validation failed. The active configuration was kept."],
+  download:["下载失败，已保留最近一次可用数据。","Download failed. The last usable data was kept."],
+  permission:["已取消虚拟网卡授权。","TUN authorization was cancelled."],
+  restart:["Mihomo 未能启动。请查看实时诊断日志。","Mihomo could not start. Check live diagnostics."]
+};
+const initialRules = [
+  ["DomainSuffix","example.com","默认分组"],["DomainSuffix","example.net","媒体分组"],["DomainSuffix","example.org","备用分组"],
+  ["DomainKeyword","demo","DIRECT"],["Domain","blocked.example","REJECT"],["Match","Match","DIRECT"]
+];
+const ruleNames = {"DOMAIN-SUFFIX":"DomainSuffix","DOMAIN-KEYWORD":"DomainKeyword","DOMAIN":"Domain","MATCH":"Match"};
+const initialYAML = "rules:\n"+initialRules.map(([type,match,target])=>{
+  const kind=Object.keys(ruleNames).find(key=>ruleNames[key]===type);
+  return "  - "+(kind==="MATCH"?[kind,target]:[kind,match,target]).join(",");
+}).join("\n");
+const exampleNodes = ["示例节点 A","示例节点 B","示例节点 C","示例节点 D","示例节点 E","示例节点 F","DIRECT"];
+const state = {
+  page:"proxies",mode:"rule",core:"running",window:true,sessionEnded:false,scenario:"normal",
+  toggles:{sys:false,tun:false,dns:false,sniff:false,usage:true},
+  prefs:{language:"system",appearance:"system",menu:true,login:false,frequency:"profile",directDNS:false},
+  authorized:false,restore:false,notice:null,busy:new Set(),scroll:{},openGroups:new Set(),filters:{},
+  active:1,nextID:5,urlDraft:{profiles:"",overrides:""},
+  profiles:[
+    {id:1,name:"演示配置",source:"",bindings:[],yaml:initialYAML,tunnels:""},
+    {id:2,name:"Example Subscription",source:"https://example.net/demo.yaml",bindings:[4],used:89.35,total:200,
+      updated:Date.now()-10800000,expiry:Date.now()+65*86400000,options:{automatic:true},yaml:"rules:\n  - MATCH,DIRECT",tunnels:""}
+  ],
+  overrides:[
+    {id:3,name:"Local defaults",yaml:"log-level: info",global:true},
+    {id:4,name:"DNS fallback",yaml:"dns:\n  enable: true",global:false}
+  ],
+  groups:[
+    {name:"默认分组",type:"Selector",members:exampleNodes,selected:"示例节点 A"},
+    {name:"媒体分组",type:"Selector",members:["默认分组","DIRECT"],selected:"默认分组"},
+    {name:"备用分组",type:"Selector",members:["示例节点 A","示例节点 B","DIRECT"],selected:"示例节点 B"}
+  ],
+  expanded:0,nodeSearch:false,latencies:{},nodeTest:false,
+  ruleStates:initialRules.map(() => true),resourceResult:null,logLevel:"info",pausedLogs:null,
+  logs:[
+    ["10:42:00","info",["Mihomo 已加载配置。","Mihomo loaded the configuration."]],
+    ["10:42:03","info",["连接命中 DOMAIN-SUFFIX。","A connection matched DOMAIN-SUFFIX."]]
+  ],
+  connections:[
+    {id:1,process:"Safari",destination:"cdn.example.com:443",source:"192.0.2.10:50123",protocol:"TCP",node:"示例节点 A",group:"默认分组",up:110592,down:3365928,speed:725248,age:4},
+    {id:2,process:"Terminal",destination:"api.example.net:443",source:"192.0.2.11:50182",protocol:"TCP",node:"DIRECT",group:"媒体分组",up:45056,down:952320,speed:530432,age:9},
+    {id:3,process:"Safari",destination:"docs.example.org:443",source:"192.0.2.10:50331",protocol:"UDP",node:"示例节点 B",group:"备用分组",up:12288,down:120832,speed:3594,age:15}
+  ],
+  closed:[],connectionTab:"active",connectionSort:"age",ascending:false,compact:false,pausedConnections:null,
+  ipProvider:"ip.sb",ipStatus:"idle",ipHidden:true,ipRequest:0,topologySnapshot:null,
+  latencyTargets:[{name:"Example",url:"https://example.com"},{name:"Cloudflare",url:"https://www.cloudflare.com"}],
+  latencyStatus:"idle",latencyValues:[],
+  usageRange:"24",usageCategory:"device",usageSelection:null,usageCleared:false
+};
+const version = "v1.19.34";
+const activeProfile = () => state.profiles.find((item) => item.id === state.active);
+const coreRunning = () => state.core === "running";
+const connectionSnapshot = () => state.scenario === "empty" || !coreRunning() ? [] : state.connections;
+const bytes = (count) => {
+  const unit = count >= 1024 ** 3 ? 3 : count >= 1024 ** 2 ? 2 : count >= 1024 ? 1 : 0;
+  return `${(count / 1024 ** unit).toLocaleString(loc(),{maximumFractionDigits:2})} ${["B","KB","MB","GB"][unit]}`;
+};
+const rate = (count) => bytes(count) + "/s";
+const speeds = () => {
+  const down = connectionSnapshot().reduce((sum, item) => sum + item.speed, 0);
+  return [rate(Math.round(down / 72)),rate(down)];
+};
+const name = (page) => text(titles[page]);
+const policyName = (mode) => text(modes[mode]);
+const formatDate = (date) => new Date(date).toLocaleDateString(loc());
+const hitTime = (time) => new Date(time).toLocaleString(loc(),{dateStyle:"medium",timeStyle:"short"});
+function relativeTime(time) {
+  const minutes = Math.round((time-Date.now())/60000);
+  const format = new Intl.RelativeTimeFormat(loc(),{numeric:"auto"});
+  return Math.abs(minutes) < 60 ? format.format(minutes,"minute") : format.format(Math.round(minutes/60),"hour");
+}
+function applyAppearance() {
+  const appearance = state.prefs.appearance === "system" ? previewAppearance : state.prefs.appearance;
+  document.documentElement.dataset.color = appearance === "system" ? (systemDark.matches ? "dark" : "light") : appearance;
+}
+function button(label, action, value="", {style="", title="", disabled=false, attrs=""}={}) {
+  return `<button type="button" class="${style}" data-act="${action}" data-value="${esc(value)}" ${title?`aria-label="${esc(title)}" title="${esc(title)}"`:""} ${disabled?"disabled":""} ${attrs}>${esc(label)}</button>`;
+}
+const icon = (glyph, title, action, value="", disabled=false) =>
+  button(glyph,action,value,{style:"icon",title,disabled});
+function segments(title, choices, selected, action) {
+  return `<div class="segments" role="group" aria-label="${esc(title)}">${choices.map(([key,label]) =>
+    button(label,action,key,{attrs:`aria-pressed="${String(key)===String(selected)}"`})).join("")}</div>`;
+}
+function toggleControl(label, on, action, value, disabled=false) {
+  return button("",action,value,{style:"switch",title:label,attrs:`role="switch" aria-checked="${Boolean(on)}"`,disabled});
+}
+const featureSwitch = (key) => toggleControl(key==="usage"?tr("记录用量","Record Usage"):name(key),state.toggles[key],"feature",key,state.busy.has(key));
+function selectControl(label, id, choices, selected, attrs="") {
+  return `<select aria-label="${esc(label)}" id="${id}" ${attrs}>${choices.map(([key,value]) =>
+    `<option value="${esc(key)}" ${String(key)===String(selected)?"selected":""}>${esc(value)}</option>`).join("")}</select>`;
+}
+function popup(glyph,label,items) {
+  return `<details class="popup"><summary class="icon" title="${esc(label)}" aria-label="${esc(label)}">${esc(glyph)}</summary><div class="popup-items">${items}</div></details>`;
+}
+const menuAction = (label, action, value="", disabled=false) => button(label,action,value,{disabled});
+const panel = (title, content) => `<section class="panel">${title?`<h2>${esc(title)}</h2>`:""}${content}</section>`;
+const empty = (message) => `<p class="panel empty">${esc(message)}</p>`;
+const setting = (label, control) => `<div class="row setting-row"><span>${esc(label)}</span>${control}</div>`;
+const readout = (value) => `<span class="muted mono wrap">${esc(value)}</span>`;
+const tag = (value, highlight=false) => `<span class="tag${highlight?" highlight":""}">${esc(value)}</span>`;
+function search(scope, placeholder=tr("按关键词筛选","Filter by Keyword")) {
+  return `<input type="search" class="rule-search" data-filter="${scope}" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(state.filters[scope])}">`;
+}
+function matches(scope, data) {
+  return String(data).toLocaleLowerCase(loc()).includes((state.filters[scope] ?? "").toLocaleLowerCase(loc()).trim());
+}
+function message(pair, failed=false) {
+  state.notice = pair ? {pair,failed} : null;
+  const node = $("#status");
+  node.textContent = pair ? (Array.isArray(pair) ? text(pair) : pair) : "";
+  node.classList.toggle("error",failed);
+}
+function addLog(level, pair) {
+  state.logs.push([new Date().toLocaleTimeString(loc()),level,pair]);
+  state.logs = state.logs.slice(-40);
+}
+function changePage(page) {
+  if (!(page in titles)) return;
+  state.scroll[state.page] = $("#content").scrollTop;
+  if (page !== state.page) {
+    state.pausedLogs = null;
+    state.pausedConnections = null;
+  }
+  state.page = page;
+  state.window = true;
+  if (["resources","overrides","dns","sniff"].includes(page)) state.openGroups.add("config");
+  if (["logs","network","usage","kernel"].includes(page)) state.openGroups.add("diagnostics");
+  message(null);
+  render();
+  $("#view-title").focus();
+}
+function glyph(key) {
+  return `<span class="nav-glyph" aria-hidden="true" style="--glyph:url(data:image/png;base64,${navIcons[key]})"></span>`;
+}
+function navRow(key,{label=name(key),control="",meta="",current=true}={}) {
+  return `<div class="nav-row"><button type="button" class="plain nav-entry" data-act="page" data-value="${key}"
+    ${current&&state.page===key?'aria-current="page"':""}>${glyph(key)}<span title="${esc(label)}">${esc(label)}</span></button>
+    ${meta!==""?`<span class="nav-meta">${esc(meta)}</span>`:""}${control}</div>`;
+}
+function navGroup(key, label, iconKey, rows) {
+  return `<details class="nav-group" data-nav-group="${key}" ${state.openGroups.has(key)?"open":""}><summary>${glyph(iconKey)}${esc(label)}</summary><div class="nav-children">${rows.join("")}</div></details>`;
+}
+function subscriptionDetails(profile) {
+  if (!profile) return "";
+  if (!profile.source) return `<small>${tr("本地文件","Local File")}</small>`;
+  const quota = profile.total ? `<small>${bytes(profile.used*1024**3)} / ${bytes(profile.total*1024**3)}</small>
+    <div class="quota" role="meter" aria-label="${tr("订阅用量","Subscription Usage")}" aria-valuenow="${Math.round(profile.used/profile.total*100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.min(100,profile.used/profile.total*100)}%"></span></div>` : "";
+  return quota+`<div class="row"><small title="${esc(hitTime(profile.updated))}">${esc(relativeTime(profile.updated))}</small>
+    ${profile.expiry?`<small>${tr("到期","Expires")} ${esc(formatDate(profile.expiry))}</small>`:""}</div>`;
+}
+function sidebar() {
+  const profile = activeProfile();
+  const [up,down] = speeds();
+  return `<div class="titlebar"><div class="traffic">${button("", "close-window", "", {title:tr("关闭窗口","Close Window")})}<i></i><i></i></div>
+    <img class="app-icon" src="${appIcon}" alt=""><strong class="grow">Clash Mini</strong>${icon("⚙",name("settings"),"page","settings")}</div>
+    <nav class="sidebar-body" aria-label="${tr("应用导航","App Navigation")}">
+    ${segments(tr("代理模式","Proxy Mode"),Object.entries(modes).map(([key,value])=>[key,text(value)]),state.mode,"mode")}
+    ${navRow("sys",{control:featureSwitch("sys")})}${navRow("tun",{control:featureSwitch("tun")})}
+    <div class="sidebar-cards">
+      <div class="summary-card" ${state.page==="profiles"?'aria-current="page"':""}>${navRow("profiles",{current:false,label:profile?.name??tr("导入配置","Import a Profile"),control:profile?.source?icon("↻",tr("刷新订阅","Refresh Subscription"),"refresh",profile.id,state.busy.has("refresh")):""})}
+        <div class="summary-detail stack">${subscriptionDetails(profile)}</div></div>
+      <div class="summary-card live-card" data-flow="${connectionSnapshot().length>0}" ${state.page==="connections"?'aria-current="page"':""}>${navRow("connections",{current:false,meta:"›"})}
+        <div class="rates mono"><span><small>↑ ${tr("上传","Upload")}</small><b>${up}</b></span><span><small>↓ ${tr("下载","Download")}</small><b>${down}</b></span></div></div>
+    </div><p class="nav-counter">${tr("分流","Routing")}</p>
+    ${navRow("proxies",{label:tr("代理组","Proxy Groups"),meta:state.scenario==="empty"?0:state.groups.length})}
+    ${navRow("rules",{label:tr("规则","Rules"),meta:effectiveRules().length})}
+    ${navGroup("config",tr("配置","Configuration"),"settings",[navRow("resources"),navRow("overrides"),navRow("dns",{control:featureSwitch("dns")}),navRow("sniff",{control:featureSwitch("sniff")})])}
+    ${navGroup("diagnostics",tr("诊断与用量","Diagnostics & Usage"),"network",[navRow("logs"),navRow("network"),navRow("usage",{control:featureSwitch("usage")}),navRow("kernel",{meta:version,control:icon("↻",tr("重启内核","Restart Core"),"restart","",state.busy.has("restart"))})])}
+    </nav>`;
+}
+function menuStatus() {
+  const [up,down] = speeds();
+  const show = menuAction(tr("显示主窗口","Show Main Window"),"show-window");
+  const choices = Object.keys(modes).map((key)=>menuAction((state.mode===key?"✓ ":"")+policyName(key),"mode",key,state.busy.has("mode")||!coreRunning()));
+  const access = ["sys","tun"].map((key)=>menuAction((state.toggles[key]?"✓ ":"")+name(key),"feature",key,state.busy.has(key)||state.toggles[key==="sys"?"tun":"sys"]||!coreRunning()));
+  const groups = state.scenario === "empty" ? "" : state.groups.map((group,i)=>`<details><summary>${esc(group.name)} · ${esc(group.selected)}</summary>${group.members.map((node,j)=>
+    menuAction((node===group.selected?"✓ ":"")+node,"node",`${i}:${j}`,group.type!=="Selector"||!coreRunning())).join("")}</details>`).join("");
+  const profiles = state.profiles.map(item=>menuAction((state.active===item.id?"✓ ":"")+item.name,"profile",item.id)).join("")+
+    menuAction(tr("导入本地配置…","Import Local Configuration…"),"file","profiles");
+  const status = state.core !== "running"?state.core:state.toggles.tun?"tun":state.toggles.sys?"sys":"running";
+  return `<details class="popup status-menu"><summary class="tools"><span class="indicator ${status}"></span>${tr("模拟菜单栏","Simulated Menu Bar")}</summary><div class="popup-items">
+    ${show}${choices.join("")}${access.join("")}
+    <details><summary>${tr("代理分组","Proxy Groups")}</summary>${groups||`<p>${tr("没有可用代理组","No Proxy Groups")}</p>`}</details>
+    <details><summary>${tr("订阅配置","Subscription Profiles")}</summary>${profiles}</details>
+    <p>↑ ${up} · ↓ ${down}</p><p>${text(coreStates[state.core])} · ${version}</p>
+    ${menuAction(tr("退出 Clash Mini","Quit Clash Mini"),"quit")}</div></details>`;
+}
+function appearanceChoices() {
+  return [["system",tr("自动","Automatic")],["light",tr("浅色","Light")],["dark",tr("深色","Dark")]];
+}
+function drawPreview() {
+  const scenarios = [["normal",tr("正常","Normal")],["permission",tr("授权取消","Authorization Cancelled")],["validation",tr("校验失败","Validation Failure")],["download",tr("下载失败","Download Failure")],["restart",tr("内核启动失败","Core Start Failure")],["empty",tr("无可用数据","No Data")]];
+  $("#preview").innerHTML = `<div class="tools"><strong>Clash Mini</strong><small>${tr("交互原型 · 模拟数据","Interactive Prototype · Sample Data")}</small></div>
+    <div class="tools">
+    <label>${tr("语言","Language")}${selectControl(tr("原型语言","Preview Language"),"preview-language",[["zh","简体中文"],["en","English"]],previewLanguage)}</label>
+    <label>${tr("外观","Appearance")}${selectControl(tr("原型外观","Preview Appearance"),"preview-appearance",appearanceChoices(),previewAppearance)}</label>
+    <label>${tr("演示状态","Scenario")}${selectControl(tr("演示状态","Scenario"),"scenario",scenarios,state.scenario)}</label>
+    ${state.prefs.menu&&!state.sessionEnded?menuStatus():""}
+    ${state.window?"":button(tr("从 Finder 打开","Open from Finder"),"show-window")}</div>`;
+  const closed = $("#preview-status");
+  closed.hidden = state.window;
+  closed.textContent = state.sessionEnded ? tr("Clash Mini 已退出。","Clash Mini has quit.") : tr("主窗口已关闭，内核仍在后台运行。","The window is closed. The core is still running.");
+}
+function render({keepMenu=false}={}) {
+  const content = $("#content");
+  const oldSide = $(".sidebar-body");
+  const sideScroll = oldSide?.scrollTop ?? 0;
+  if (content.dataset.page === state.page) state.scroll[state.page] = content.scrollTop;
+  const statusMenu = $(".status-menu");
+  const menuOpen = keepMenu && statusMenu?.open;
+  applyAppearance();
+  document.documentElement.lang = loc();
+  $("#window").hidden = !state.window;
+  if (!keepMenu || !menuOpen) drawPreview();
+  if (!state.window) return;
+  $("#side").innerHTML = sidebar();
+  $(".sidebar-body").scrollTop = sideScroll;
+  const page = pages[state.page]();
+  $("#top").innerHTML = `<h1 id="view-title" tabindex="-1">${name(state.page)}</h1><div class="tools">${page.actions??""}</div>`;
+  content.innerHTML = page.body;
+  content.dataset.page = state.page;
+  content.scrollTop = state.scroll[state.page] ?? 0;
+  message(state.notice?.pair,state.notice?.failed);
+}
+const body = (markup, actions="") => ({body:markup,actions});
+const fieldSpecs = {
+  proxyHost:["代理主机","Proxy Host","127.0.0.1"],proxyMethod:["代理方式","Proxy Method","manual",[["manual","手动","Manual"],["pac","PAC","PAC"]]],
+  bypass:["绕过列表","Proxy Bypass","localhost\n127.0.0.1"],pac:["自定义脚本","Custom PAC Script","function FindProxyForURL(url, host) {\n  return 'DIRECT';\n}"],
+  tunStack:["TUN 模式栈","TUN Stack","mixed",[["mixed","Mixed","Mixed"],["system","System","System"],["gvisor","gVisor","gVisor"]]],
+  tunName:["TUN 网卡名称","TUN Interface","utun1500"],mtu:["MTU","MTU",1500],route:["自动路由","Automatic Routing",true],
+  strict:["严格路由","Strict Routing",false],detect:["自动检测出口网卡","Auto-Detect Outbound Interface",true],
+  exclude:["排除网段","Excluded Networks","192.168.0.0/16"],tunDNS:["自动设置系统 DNS","Automatically Configure System DNS",true],hijack:["DNS 劫持","DNS Hijacking","any:53"],
+  geoFormat:["格式","Format","db",[["db","db","db"],["dat","dat","dat"]]],geoIP:["GeoIP 数据库","GeoIP Database","https://example.com/geoip.dat"],
+  geoSite:["GeoSite 数据库","GeoSite Database","https://example.com/geosite.dat"],mmdb:["MMDB 数据库","MMDB Database","https://example.com/country.mmdb"],
+  asn:["ASN 数据库","ASN Database","https://example.com/asn.mmdb"],geoAuto:["自动更新 GeoData","Automatic GeoData Updates",false],
+  geoHours:["GeoData 更新间隔（小时）","GeoData Update Interval (Hours)",24],
+  mixed:["混合端口","Mixed Port",7890],socks:["SOCKS 端口","SOCKS Port",7891],http:["HTTP 端口","HTTP Port",7892],redir:["Redir 端口","Redir Port",7893],
+  controller:["控制接口地址","Controller Address","127.0.0.1:9090"],token:["访问密钥","Access Token","demo-token"],
+  ipv6:["IPv6","IPv6",false],lan:["允许局域网连接","Allow LAN Connections",false],allow:["允许的 IP 网段","Allowed IP Ranges","192.168.0.0/16"],
+  block:["禁止的 IP 网段","Blocked IP Ranges",""],auth:["局域网代理认证","LAN Proxy Authentication",""],skipAuth:["免认证 IP 网段","Skip Authentication for IP Ranges","127.0.0.1/32"],
+  unified:["统一延迟","Unified Delay",false],concurrent:["TCP 并发连接","TCP Concurrent Connections",false],cacheNodes:["记住所选节点","Remember Selected Nodes",true],
+  cacheIP:["持久化虚假 IP","Persist Fake IP",false],log:["内核日志级别","Core Log Level","info",[["silent","静默","Silent"],["error","错误","Error"],["warning","警告","Warning"],["info","信息","Info"],["debug","调试","Debug"]]],
+  process:["进程匹配","Process Matching","strict",[["strict","严格","Strict"],["off","关闭","Off"],["always","始终","Always"]]],
+  dnsEnabled:["启用 DNS","Enable DNS",true],dnsProtect:["保护订阅 DNS","Protect Profile DNS",true],dnsIPv6:["解析 IPv6","Resolve IPv6",false],
+  dnsRules:["DNS 遵循分流规则","DNS Follows Routing Rules",true],mapping:["DNS 映射模式","DNS Mapping Mode","fake",[["fake","虚假 IP","Fake IP"],["real","真实 IP","Real IP"],["none","无映射","No Mapping"]]],
+  dnsRange:["虚假 IP 范围","Fake IP Range","198.18.0.1/16"],dnsFilter:["虚假 IP 过滤模式","Fake IP Filter Mode","blacklist",[["blacklist","黑名单","Blacklist"],["whitelist","白名单","Whitelist"],["rule","规则","Rule"]]],
+  dnsFilterEntries:["虚假 IP 过滤列表","Fake IP Filter Entries","+.lan"],bootstrap:["引导 DNS 服务器","Bootstrap DNS Servers","223.5.5.5"],
+  resolvers:["DNS 服务器","DNS Servers","https://1.1.1.1/dns-query"],proxyDNS:["代理节点 DNS","Proxy Node DNS",""],directDNS:["直连 DNS 服务器","Direct DNS Servers","system"],
+  usePolicy:["使用 DNS 服务器策略","Use DNS Server Policy",false],policy:["DNS 服务器策略","DNS Server Policy",""],systemHosts:["使用系统 Hosts","Use System Hosts",true],
+  useHosts:["使用自定义 Hosts","Use Custom Hosts",false],hosts:["自定义 Hosts","Custom Hosts",""],fallback:["回退 DNS 服务器","Fallback DNS Servers",""],
+  fallbackGeo:["按 GeoIP 过滤回退","Filter Fallback by GeoIP",false],fallbackCountry:["GeoIP 国家代码","GeoIP Country Code","CN"],
+  fallbackRanges:["回退 IP 网段","Fallback IP Ranges",""],fallbackDomains:["回退域名","Fallback Domains",""],
+  sniffEnabled:["启用域名嗅探","Enable Domain Sniffing",true],sniffDest:["覆盖目标地址","Override Destination",false],
+  sniffReal:["嗅探真实 IP 映射","Sniff Real IP Mappings",true],sniffPure:["嗅探未映射 IP","Sniff Unmapped IP Addresses",true],
+  sniffHTTP:["HTTP 嗅探端口","HTTP Sniffing Ports","80,8080-8880"],sniffTLS:["TLS 嗅探端口","TLS Sniffing Ports","443,8443"],sniffQUIC:["QUIC 嗅探端口","QUIC Sniffing Ports","443,8443"],
+  skipDomains:["跳过域名嗅探","Skip Domain Sniffing",""],forceDomains:["强制域名嗅探","Force Domain Sniffing",""],
+  skipSource:["跳过来源 IP 网段","Skip Source IP Ranges",""],skipDest:["跳过目标 IP 网段","Skip Destination IP Ranges",""]
+};
+const fields = Object.fromEntries(Object.entries(fieldSpecs).map(([key,spec])=>[key,spec[2]]));
+const portStates = {mixed:true,socks:false,http:false,redir:false};
+let tokenVisible = false;
+const titleFor = (key) => tr(fieldSpecs[key][0],fieldSpecs[key][1]);
+function fieldControl(key, type) {
+  const spec = fieldSpecs[key];
+  const label = titleFor(key);
+  const value = fields[key];
+  if (typeof value === "boolean") return toggleControl(label,value,"field-toggle",key);
+  if (["bypass","allow","block","skipAuth","exclude"].includes(key)) return `<textarea class="list-field" data-field="${key}" aria-label="${esc(label)}">${esc(value)}</textarea>`;
+  if (spec[3]) return selectControl(label,"field-"+key,spec[3].map(([id,zh,en])=>[id,tr(zh,en)]),value,`data-field="${key}"`);
+  return `<input data-field="${key}" type="${type??(typeof value==="number"?"number":"text")}" aria-label="${esc(label)}" value="${esc(value)}">`;
+}
+const fieldsPanel = (title,keys) => panel(title,keys.map((key)=>setting(titleFor(key),fieldControl(key))).join(""));
+function statusPanel(key, title, extra="") {
+  return panel(title,setting(state.toggles[key]?tr("已启用","Enabled"):tr("已停用","Disabled"),featureSwitch(key))+extra);
+}
+function systemPage() {
+  return body(statusPanel("sys",tr("运行状态","Runtime Status"),
+    setting(tr("代理端口","Proxy Port"),readout(portStates.mixed?fields.mixed:portStates.http?fields.http:"—"))+
+    `<p class="muted">${tr("关闭系统代理时恢复之前的系统设置。","Turning off System Proxy restores the previous settings.")}</p>`)+
+    fieldsPanel(tr("代理方式","Connection Method"),["proxyMethod","proxyHost"])+
+    (fields.proxyMethod==="pac"?panel(tr("PAC 脚本","PAC Script"),setting(titleFor("pac"),button(tr("编辑","Edit"),"pac"))):
+      fieldsPanel(tr("代理例外","Proxy Exceptions"),["bypass"])));
+}
+function tunnelPage() {
+  const restore = state.restore && !state.toggles.tun ? setting(tr("启动时恢复虚拟网卡","Restore TUN on Launch"),
+    toggleControl(tr("启动时恢复虚拟网卡","Restore TUN on Launch"),true,"clear-restore","")) : "";
+  return body(statusPanel("tun",tr("启停与授权","Status and Authorization"),
+    `<p class="muted">${tr("启用虚拟网卡需要管理员授权，可与系统代理复用本次授权。","TUN requires administrator authorization and shares the session with System Proxy.")}</p>`+restore)+
+    fieldsPanel(tr("网卡设置","Interface Settings"),["tunStack","tunName","mtu"])+
+    fieldsPanel(tr("路由与排除","Routing and Exclusions"),["route","strict","detect","exclude"])+
+    fieldsPanel("DNS",["tunDNS","hijack"]));
+}
+function resourcesPage() {
+  const pending=state.busy.has("resource");
+  return body(fieldsPanel(tr("GeoData 格式","GeoData Format"),["geoFormat"])+
+    fieldsPanel(tr("下载地址","Download Addresses"),["geoIP","geoSite","mmdb","asn"])+
+    panel(tr("更新","Updates"),setting(titleFor("geoAuto"),fieldControl("geoAuto"))+
+    (fields.geoAuto?setting(titleFor("geoHours"),fieldControl("geoHours")):"")+
+    setting(tr("手动更新","Manual Update"),icon("↻",tr("立即更新 GeoData","Update GeoData Now"),"resource","",pending||!coreRunning())))+
+    (pending||state.resourceResult?panel("",`<p role="status">${pending?tr("正在更新…","Updating…"):esc(text(state.resourceResult))}</p>`):""));
+}
+function kernelPage() {
+  const ports=Object.keys(portStates).map((key)=>setting(titleFor(key),`<div class="tools">${fieldControl(key)}${icon("⇄",tr("选择可用端口","Choose Available Port"),"random-port",key)}${toggleControl(titleFor(key),portStates[key],"port-toggle",key)}</div>`)).join("");
+  return body(panel(tr("运行状态","Runtime Status"),
+    setting(tr("状态","Status"),`<div class="tools">${text(coreStates[state.core])}${button(tr("重启","Restart"),"restart","",{disabled:state.busy.has("restart")})}</div>`)+
+    setting(tr("内核版本","Core Version"),`<div class="tools">${tag(tr("官方稳定版","Official Stable"))}${readout(version)}</div>`)+
+    setting(tr("内核内存","Core Memory"),readout(coreRunning()?"23.4 MB":"—")))+
+    panel(tr("代理监听端口","Proxy Listening Ports"),ports)+panel(tr("控制接口","Controller"),
+      setting(titleFor("controller"),fieldControl("controller"))+setting(titleFor("token"),`<div class="tools">${fieldControl("token",tokenVisible?"text":"password")}${icon("◉",tr("显示或隐藏访问密钥","Show or Hide Access Token"),"token-visible")}${icon("↻",tr("生成访问密钥","Generate Access Token"),"generate-token")}</div>`))+
+    fieldsPanel(tr("局域网与认证","LAN and Authentication"),["ipv6","lan","allow","block","auth","skipAuth"])+
+    fieldsPanel(tr("连接与缓存","Connections and Cache"),["unified","concurrent","cacheNodes","cacheIP"])+
+    fieldsPanel(tr("诊断","Diagnostics"),["log","process"]));
+}
+function dnsPage() {
+  return body(statusPanel("dns",tr("状态","Status"))+
+    fieldsPanel(tr("解析行为","DNS Resolution Behavior"),["dnsEnabled","dnsProtect","dnsIPv6","dnsRules"])+
+    fieldsPanel(tr("地址映射","Address Mapping"),fields.mapping==="fake"?["mapping","dnsRange","dnsFilter","dnsFilterEntries"]:["mapping"])+
+    fieldsPanel(tr("解析服务器","Resolver Servers"),["bootstrap","resolvers","proxyDNS","directDNS"])+
+    fieldsPanel(tr("域名策略与 Hosts","Domain Policy and Hosts"),["usePolicy","policy","systemHosts","useHosts","hosts"])+
+    fieldsPanel(tr("回退解析","Fallback Resolution"),["fallback","fallbackGeo","fallbackCountry","fallbackRanges","fallbackDomains"])+
+    (!state.toggles.dns&&fields.dnsProtect&&activeProfile()?.options?.protectedDNS?
+      panel("",tr("当前订阅自带 DNS 策略。","The current profile provides its own DNS policy.")):""));
+}
+function sniffPage() {
+  return body(statusPanel("sniff",tr("状态","Status"))+
+    fieldsPanel(tr("嗅探行为","Sniffing Behavior"),["sniffEnabled","sniffDest","sniffReal","sniffPure"])+
+    fieldsPanel(tr("协议与端口","Protocols and Ports"),["sniffHTTP","sniffTLS","sniffQUIC"])+
+    fieldsPanel(tr("域名例外","Domain Exceptions"),["skipDomains","forceDomains"])+
+    fieldsPanel(tr("排除网段","Excluded Networks"),["skipSource","skipDest"]));
+}
+function settingsPage() {
+  const pref = (key,label)=>setting(label,toggleControl(label,state.prefs[key],"pref",key));
+  const frequencies=[["profile",tr("按订阅设置","Per Subscription")],["1",tr("每小时","Every Hour")],["6",tr("每 6 小时","Every 6 Hours")],["12",tr("每 12 小时","Every 12 Hours")],["24",tr("每天","Every Day")],["168",tr("每周","Every Week")]];
+  return body(panel(tr("外观与语言","Appearance and Language"),
+    setting(tr("语言","Language"),selectControl(tr("语言","Language"),"app-language",[["system",tr("自动","Automatic")],["zh","简体中文"],["en","English"]],state.prefs.language))+
+    setting(tr("背景颜色","Background Appearance"),selectControl(tr("背景颜色","Background Appearance"),"app-appearance",appearanceChoices(),state.prefs.appearance))+
+    pref("menu",tr("显示菜单栏图标","Show Menu Bar Icon")))+
+    panel(tr("启动与更新","Startup and Updates"),
+      pref("login",tr("登录时启动","Open at Login"))+
+      setting(tr("订阅更新频率","Subscription Update Frequency"),selectControl(tr("订阅更新频率","Subscription Update Frequency"),"frequency",frequencies,state.prefs.frequency)))+
+    panel(tr("网络","Network"),pref("directDNS",tr("直连模式使用系统默认 DNS","Use System DNS in Direct Mode")))+
+    panel(tr("关于","About"),setting(tr("应用版本","Application Version"),readout("0.1.0"))));
+}
+function groupsPage() {
+  const groups=state.scenario==="empty"?[]:state.groups;
+  if (!groups.length) return body(empty(tr("没有可用的代理组。","No proxy groups are available.")));
+  const current=groups[state.expanded]??groups[0];
+  const summaries=panel("",`<div class="row"><div class="stack"><h2>${tr("当前代理","Current Proxy")}</h2><small>${esc(state.mode==="direct"?policyName("direct"):current.name+" / "+current.selected)}</small></div>
+    <div class="tools">${tag(policyName(state.mode))}${icon("↻",tr("刷新","Refresh"),"refresh-groups")}</div></div>`);
+  return body(summaries+`<h2>${tr("按代理组选择","Select by Proxy Group")}</h2>`+groups.map((group,i)=>{
+    const expanded=state.expanded===i;
+    const title=`<div class="row adaptive"><div class="stack group-title"><strong>${button(group.name,"group",i,{style:"plain",attrs:`aria-expanded="${expanded}"`})}</strong><small>${esc(group.type)} · ${esc(group.selected)}</small></div>
+      <div class="tools">${tag(group.members.length)}${icon("⌕",tr("搜索节点","Search Nodes"),"node-search",i)}${icon("⊙",tr("定位当前节点","Locate Current Node"),"node-locate",i)}
+      ${icon("◴",tr("测试分组延迟","Test Group Latency"),"test-nodes",i,state.nodeTest||!coreRunning())}${icon(expanded?"⌄":"›",expanded?tr("收起分组","Collapse Group"):tr("展开分组","Expand Group"),"group",i)}</div></div>`;
+    const nodes=group.members.map((node,j)=>{
+      if (!matches("nodes",node)) return "";
+      const key=`${i}:${j}`, latency=state.latencies[key];
+      const label=latency==="waiting"?tr("测试中…","Testing…"):latency==="failed"?tr("测试失败","Test Failed"):latency?latency+" ms":tr("测试","Test");
+      return `<div class="node${node===group.selected?" selected":""}" id="node-${key.replace(":","-")}">
+        ${button(node,"node",key,{style:"plain",disabled:group.type!=="Selector"||!coreRunning(),attrs:`aria-pressed="${node===group.selected}"`})}
+        <div class="row"><small>Direct · UDP</small>${button(label,"test-nodes",key,{style:"plain latency",title:tr("测试节点延迟","Test Node Latency"),disabled:state.nodeTest||!coreRunning()})}</div></div>`;
+    }).join("");
+    return panel("",title+(expanded?(state.nodeSearch?search("nodes",tr("搜索节点","Search Nodes")):"")+
+      (nodes?`<div class="node-grid">${nodes}</div>`:empty(tr("没有匹配的节点。","No matching nodes."))):""));
+  }).join(""));
+}
+function applyRuleList(previous, yaml) {
+  const header=/^(rules|\+rules|rules\+)\s*:/m.exec(yaml);
+  if (!header) return previous;
+  const lines=yaml.slice(header.index+header[0].length).split("\n").slice(1);
+  const items=[];
+  for (const line of lines) {
+    if (!line.trim()||line.trimStart().startsWith("#")) continue;
+    const row=/^\s+-\s+["']?([^"'#]+)["']?/.exec(line);
+    if (!row) break;
+    const [kind,match,target]=row[1].trim().split(",").map(part=>part.trim());
+    if (kind==="MATCH"&&match) items.push(["Match","Match",match]);
+    else if (match&&target) items.push([ruleNames[kind]??kind,match,target]);
+  }
+  if (header[1]==="+rules") return items.concat(previous);
+  if (header[1]==="rules+") return previous.concat(items);
+  return items;
+}
+function effectiveRules() {
+  const current=activeProfile();
+  const overrides=state.overrides.filter(item=>item.global).concat(
+    (current?.bindings??[]).map(id=>state.overrides.find(item=>item.id===id)).filter(item=>item&&!item.global)
+  );
+  const base=applyRuleList(current?initialRules:[["Match","Match","DIRECT"]],current?.yaml??"");
+  return overrides.reduce((rules,item)=>applyRuleList(rules,item.yaml),base);
+}
+function rulesPage() {
+  const display=effectiveRules().map(([type,match,target],i)=>matches("rules",[type,match,target].join(" "))?
+    `<article class="panel row rule-card adaptive" aria-disabled="${state.ruleStates[i]===false}"><div><strong>${esc(match)}</strong><div class="tools">${tag(type)}${tag(target)}</div></div>
+    <div class="tools"><small>${tr("未命中规则","No Matches")}</small><b class="mono" title="${tr("命中／检查次数","Matches / Evaluations")}">0/0</b>${tag("0.0%",true)}
+    ${toggleControl(tr("启停规则 ","Enable or Disable Rule ")+match,state.ruleStates[i]!==false,"rule",i,!coreRunning())}</div></article>`:"").join("");
+  return body(search("rules")+(display||empty(tr("没有匹配的规则。","No matching rules."))));
+}
+function importBar(page) {
+  const override=page==="overrides";
+  const label=override?tr("输入覆写 URL","Enter Override URL"):tr("输入订阅 URL","Enter Subscription URL");
+  const local=menuAction(tr("导入本地 YAML","Import Local YAML"),"file",page);
+  const additional=override?menuAction(tr("新建 YAML","New YAML"),"override-edit","new"):
+    menuAction(tr("按订阅选项导入…","Import with Subscription Options…"),"profile-info","new");
+  return `<form class="import-bar" id="url-import"><input type="url" aria-label="${label}" placeholder="${label}" id="import-url" value="${esc(state.urlDraft[page])}" required>
+    <button class="primary" type="submit" ${state.busy.has("import")?"disabled":""}>${tr("导入","Import")}</button>${popup("+",override?tr("添加覆写","Add Override"):tr("添加配置","Add Profile"),local+additional)}</form>`;
+}
+function profilesPage() {
+  const cards=state.profiles.map(item=>{
+    const current=item.id===state.active;
+    const actions=popup("⋯",tr("配置操作","Profile Actions"),
+      (item.source?menuAction(tr("显示二维码","Show QR Code"),"profile-qr",item.id):"")+
+      menuAction(tr("编辑信息","Edit Information"),"profile-info",item.id)+menuAction(tr("编辑订阅","Edit Subscription"),"profile-yaml",item.id)+
+      menuAction(tr("编辑隧道","Edit Tunnels"),"profile-tunnel",item.id)+menuAction(tr("移除","Remove"),"profile-remove",item.id));
+    return `<article class="panel stack profile-card${current?" selected":""}">
+      <div class="row">${button(item.name,"profile",item.id,{style:"plain profile-title truncate",attrs:`aria-pressed="${current}"`})}<div class="tools">
+      ${item.source?icon("↻",tr("刷新订阅","Refresh Subscription"),"refresh",item.id,state.busy.has("refresh")):""}${actions}</div></div>
+      ${subscriptionDetails(item)}</article>`;
+  }).join("");
+  return body(importBar("profiles")+(cards?`<div class="grid">${cards}</div>`:empty(tr("导入本地 YAML 文件或订阅 URL 以开始。","Import a local YAML file or subscription URL to get started."))),
+    icon("↻",tr("刷新全部订阅","Refresh All Subscriptions"),"refresh","all",state.busy.has("refresh")||!state.profiles.some(item=>item.source)));
+}
+function overridesPage() {
+  const cards=state.overrides.map((item,i)=>{
+    const menu=popup("⋯",tr("覆写操作","Override Actions"),
+      menuAction(tr("重命名","Rename"),"override-name",item.id)+menuAction(tr("编辑内容","Edit Contents"),"override-edit",item.id)+
+      menuAction(tr("前移","Move Earlier"),"override-order",`${item.id}:-1`,i===0)+
+      menuAction(tr("后移","Move Later"),"override-order",`${item.id}:1`,i===state.overrides.length-1)+menuAction(tr("移除","Remove"),"override-remove",item.id));
+    const count=state.profiles.filter(p=>p.bindings.includes(item.id)).length;
+    return panel("",`<div class="stack"><div class="row"><h3>${esc(item.name)}</h3>${menu}</div><div class="row"><div class="tools">${tag("YAML")}<small>${tr("绑定配置","Bound Profiles")} · ${count}</small></div>
+      <div class="tools"><small>${tr("全局","Global")}</small>${toggleControl(tr("全局启用","Enable Globally"),item.global,"override-global",item.id)}</div></div></div>`);
+  }).join("");
+  const bindings=state.profiles.length?popup("↔",tr("绑定覆写","Bind Overrides"),
+    state.profiles.map(item=>menuAction(item.name,"bindings",item.id)).join("")):"";
+  return body(importBar("overrides")+(cards?`<div class="grid">${cards}</div>`:empty(tr("还没有 YAML 覆写。","There are no YAML overrides yet."))),bindings);
+}
+function displayedConnections() {
+  const snapshot=state.pausedConnections??{active:connectionSnapshot(),closed:state.closed};
+  return snapshot[state.connectionTab].filter(item=>matches("connections",Object.values(item).join(" "))).sort((a,b)=>{
+    const key=state.connectionSort;
+    const result=typeof a[key]==="string"?a[key].localeCompare(b[key],loc()):a[key]-b[key];
+    return state.ascending?result:-result;
+  });
+}
+function connectionsPage() {
+  const snapshot=state.pausedConnections??{active:connectionSnapshot(),closed:state.closed};
+  const items=displayedConnections();
+  const active=state.connectionTab==="active";
+  const paused=Boolean(state.pausedConnections);
+  const up=snapshot.active.concat(snapshot.closed).reduce((sum,item)=>sum+item.up,0);
+  const down=snapshot.active.concat(snapshot.closed).reduce((sum,item)=>sum+item.down,0);
+  const canRemove=items.length>0 && (!active || (!paused&&coreRunning()));
+  const filters=`<div class="tools">${search("connections")}${selectControl(tr("排序","Sort Connections"),"connection-sort",[
+    ["age",tr("时间","Time")],["up",tr("上传量","Uploaded")],["down",tr("下载量","Downloaded")],["speed",tr("速率","Speed")],["destination",tr("目标","Destination")]
+  ],state.connectionSort)}${icon(state.ascending?"↑":"↓",state.ascending?tr("升序","Ascending"):tr("降序","Descending"),"connection-direction")}</div>`;
+  const selected=segments(tr("连接状态","Connection Status"),[["active",tr("活动中","Active")+" "+snapshot.active.length],["closed",tr("已关闭","Closed")+" "+snapshot.closed.length]],state.connectionTab,"connection-tab");
+  const disconnect=active?(state.filters.connections?tr("断开匹配的连接","Disconnect Matching Connections"):tr("断开全部","Disconnect All")):tr("清除已关闭连接","Clear Closed Connections");
+  const actions=icon(state.compact?"☷":"▦",state.compact?tr("显示连接卡片","Show Connection Cards"):tr("显示紧凑表格","Show Compact Table"),"connection-view")+
+    icon(paused?"▷":"Ⅱ",paused?tr("继续刷新","Resume Connections"):tr("暂停刷新","Pause Connections"),"connection-pause")+
+    icon(active?"×":"−",disconnect,"connection-remove","all",!canRemove);
+  const toolbar=panel("",`<div class="stack"><div class="row adaptive">${selected}<span class="mono">↑ ${bytes(up)} · ↓ ${bytes(down)}</span></div>${filters}</div>`);
+  const open=(item)=>button(item.destination,"connection-details",item.id,{style:"plain wrap"});
+  const remove=(item)=>icon(active?"×":"−",active?tr("断开连接","Disconnect Connection"):tr("移除记录","Remove Record"),"connection-remove",item.id,!canRemove);
+  const list=!items.length?empty(state.filters.connections?tr("没有匹配的连接。","No matching connections."):active?tr("没有活动连接。","No active connections."):tr("没有已关闭连接。","No closed connections.")):
+    state.compact?panel("",`<div class="data-table"><table><thead><tr><th>${tr("目标","Destination")}</th><th>${tr("代理","Proxy")}</th><th>↑</th><th>↓</th><th></th></tr></thead>
+    <tbody>${items.map(item=>`<tr><td>${open(item)}</td><td>${esc(item.node)}</td><td>${bytes(item.up)}</td><td>${bytes(item.down)}</td><td>${remove(item)}</td></tr>`).join("")}</tbody></table></div>`):
+    items.map(item=>panel("",`<div class="stack"><div class="row"><strong>${open(item)}</strong><div class="tools"><small>${item.age} s</small>${remove(item)}</div></div>
+      <div class="tools">${tag(item.process)}${tag(item.protocol)}${tag(item.node)}${tag("↑ "+bytes(item.up))}${tag("↓ "+bytes(item.down))}${tag(rate(active?item.speed:0),true)}</div></div>`)).join("");
+  return body(toolbar+list,actions);
+}
+function logsPage() {
+  const shown=(state.pausedLogs??state.logs).filter(([,level,pair])=>levels[level]>=(levels[state.logLevel]??0)&&matches("logs",text(pair)));
+  const filter=`<div class="tools">${search("logs")}${selectControl(tr("最低日志级别","Minimum Log Level"),"log-level",
+    [["",tr("全部级别","All Levels")],...Object.keys(levels).map(level=>[level,level.toUpperCase()])],state.logLevel)}</div>`;
+  const pause=icon(state.pausedLogs?"▷":"Ⅱ",state.pausedLogs?tr("继续日志","Resume Logs"):tr("暂停日志","Pause Logs"),"log-pause");
+  return body(filter+(shown.length?shown.map(([time,level,pair])=>`<article class="panel log-row"><div class="tools">${tag(level.toUpperCase(),level==="info")}<small class="mono">${esc(time)}</small></div><p class="wrap">${esc(text(pair))}</p></article>`).join(""):
+    empty(tr("没有匹配的日志。","No matching logs."))),pause+icon("−",tr("清空日志","Clear Logs"),"log-clear"));
+}
+const ipAddress="192.0.2.42";
+function topology() {
+  const snapshot=state.topologySnapshot??connectionSnapshot();
+  if (!snapshot.length) return empty(tr("没有活动连接。","No active connections."));
+  const groups=new Map();
+  for (const item of snapshot) {
+    if (!groups.has(item.group)) groups.set(item.group,[]);
+    groups.get(item.group).push(item);
+  }
+  return [...groups].map(([group,items])=>`<details class="trace"><summary>${esc(group)}</summary>${items.map(item=>{
+    const [ip,port]=item.source.split(":");
+    return `<details class="trace"><summary>${esc(item.node)}</summary><details class="trace"><summary>DomainSuffix · ${esc(item.destination.split(":")[0])}</summary>
+      <details class="trace"><summary>${esc(ip)}</summary><p class="trace mono">${esc(port)}</p></details></details></details>`;
+  }).join("")}</details>`).join("");
+}
+function networkPage() {
+  let ipResult;
+  if (state.ipStatus==="ready") {
+    ipResult=setting("IP",`<div class="tools">${readout(state.ipHidden?"••••••••":ipAddress)}${icon("◉",state.ipHidden?tr("显示 IP 地址","Show IP Address"):tr("隐藏 IP 地址","Hide IP Address"),"ip-visibility")}
+      ${icon("⧉",tr("复制 IP 地址","Copy IP Address"),"ip-copy")}</div>`)+
+      setting(tr("国家或地区","Country or Region"),readout(tr("示例地区","Example Region")))+setting(tr("时区","Time Zone"),readout("Asia/Shanghai"))+
+      setting("ASN",readout("AS64496"))+setting(tr("组织","Organization"),readout("Example Network"));
+  } else {
+    const messages={idle:tr("点击刷新查询公网 IP。","Refresh to look up your public IP."),pending:tr("正在查询公网 IP…","Looking Up Public IP…"),failed:tr("查询失败，请重试。","Lookup failed. Try again.")};
+    ipResult=`<p class="notice ${state.ipStatus==="failed"?"error":""}" role="status">${messages[state.ipStatus]}</p>`;
+  }
+  const ipTools=selectControl(tr("IP 查询来源","IP Lookup Provider"),"ip-provider",[["ip.sb","ip.sb"],["ipinfo.io","ipinfo.io"],["ipapi.co","ipapi.co"]],state.ipProvider)+
+    icon("↻",tr("刷新公网 IP","Refresh Public IP"),"ip-lookup","",state.ipStatus==="pending");
+  const latencies=state.latencyTargets.map((target,i)=>{
+    const value=state.latencyValues[i];
+    const shown=state.latencyStatus==="pending"?tr("测试中…","Testing…"):value===null?tr("测试失败","Test Failed"):value===undefined?"—":value+" ms";
+    return setting(target.name,`<div class="tools">${readout(shown)}${target.custom?icon("−",tr("移除延迟目标","Remove Latency Target"),"latency-remove",i,state.latencyStatus==="pending"):""}</div>`);
+  }).join("");
+  return body(panel("",`<div class="row adaptive"><h2>${tr("公网 IP","Public IP")}</h2><div class="tools">${ipTools}</div></div>${ipResult}`)+
+    panel("",`<div class="row"><h2>${tr("网络拓扑","Network Topology")}</h2>${icon(state.topologySnapshot?"▷":"Ⅱ",state.topologySnapshot?tr("继续拓扑","Resume Topology"):tr("暂停拓扑","Pause Topology"),"topology-pause")}</div>
+      <small>${tr("代理组 · 节点 · 规则 · 来源 IP · 端口","Group · Node · Rule · Source IP · Port")}</small>${topology()}`)+
+    panel("",`<div class="row"><h2>${tr("网络延迟","Network Latency")}</h2><div class="tools">
+    ${icon("+",tr("添加延迟目标","Add Latency Target"),"latency-add","",state.latencyStatus==="pending")}${icon("↻",tr("测试网络延迟","Test Network Latency"),"latency-test","",state.latencyStatus==="pending")}</div></div>${latencies}`));
+}
+const ranges = [["1","1 小时","1 Hour"],["24","24 小时","24 Hours"],["168","7 天","7 Days"],["720","30 天","30 Days"]];
+const categories = [["device","设备","Device"],["domain","域名","Domain"],["proxy","代理","Proxy"],["process","进程","Process"]];
+const ranking = {device:["192.0.2.10","192.0.2.11"],domain:["example.com","example.net","example.org"],proxy:["示例节点 A","示例节点 B","DIRECT"],process:["Safari","Terminal"]};
+function usagePage() {
+  const cleared=state.usageCleared||state.scenario==="empty";
+  const count=cleared?0:Math.round(9*Math.log2(Number(state.usageRange)+1));
+  const records=[[tr("采样会话","Sessions"),count.toLocaleString(loc())],[tr("上传","Uploaded"),bytes(count*211581)],[tr("下载","Downloaded"),bytes(count*879207)],[tr("总用量","Total Usage"),bytes(count*1090788)]];
+  const rank=cleared?[]:ranking[state.usageCategory];
+  const trend=[10,32,18,44,26,12,50,58,36,41,62,23,30,72,43,64,81,35,53,90,47,33,58,24];
+  const selected=state.usageSelection;
+  return body(`<div class="metrics">${records.map(([label,value])=>panel("",`<small>${esc(label)}</small><strong class="mono">${esc(value)}</strong>`)).join("")}</div>`+
+    panel("",`<div class="row adaptive">${segments(tr("用量分类","Usage Breakdown"),categories.map(([key,zh,en])=>[key,tr(zh,en)]),state.usageCategory,"usage-category")}
+      <div class="tools"><small role="status">${state.toggles.usage?tr("正在记录用量","Recording Usage"):tr("用量记录已暂停","Usage Recording Paused")}</small>${icon("−",tr("清除用量历史","Clear Usage History"),"usage-clear","",cleared)}</div></div>`+
+      (rank.length?rank.map((item,i)=>setting(buttonName(item,selected),`<div class="tools">${readout(bytes(count*1090788/(i+2)))}${icon("›",tr("查看趋势","Show Trend")+" · "+item,"usage-select",i)}</div>`)).join(""):empty(tr("此时间段没有明细。","No breakdown data for this period."))))+
+    panel("",`<div class="row"><h2>${esc(selected??tr("流量趋势","Traffic Trend"))}</h2>${selected?icon("×",tr("显示全部流量","Show All Traffic"),"usage-show-all"):""}</div>
+      <div class="chart" role="img" aria-label="${tr("模拟流量趋势","Simulated Traffic Trend")}">${trend.map((value,i)=>`<span title="${bytes(count*(value+(selected?i:0))*1024)}" style="--value:${cleared?0:selected?Math.round(value*.6):value}%"></span>`).join("")}</div>
+      <div class="row"><small>${tr("期间开始","Period Start")}</small><small>${tr("现在","Now")}</small></div>`),
+    segments(tr("用量时间范围","Usage Period"),ranges.map(([key,zh,en])=>[key,tr(zh,en)]),state.usageRange,"usage-range"));
+}
+function buttonName(item, selected) {
+  return item===selected?"✓ "+item:item;
+}
+const pages = {sys:systemPage,tun:tunnelPage,profiles:profilesPage,proxies:groupsPage,rules:rulesPage,resources:resourcesPage,
+  overrides:overridesPage,connections:connectionsPage,kernel:kernelPage,dns:dnsPage,sniff:sniffPage,settings:settingsPage,
+  logs:logsPage,network:networkPage,usage:usagePage};
+const checked = (condition) => condition?"checked":"";
+const invalid = () => state.scenario === "validation";
+const fail = (pair) => {if (!state.window) {state.window=true;render();}message(pair,true);addLog("error",pair);};
+const after = (delay, callback) => setTimeout(callback,delay);
+function simulate(key, callback) {
+  if (state.busy.has(key)) return;
+  state.busy.add(key);
+  message(null);
+  render();
+  after(320,()=>{
+    state.busy.delete(key);
+    callback();
+    render();
+  });
+}
+function mode(key) {
+  if (!coreRunning()||state.mode===key) return;
+  simulate("mode",()=>{
+    if (invalid()) return fail(errors.validation);
+    state.mode=key;
+    addLog("info",["代理模式已生效。","Proxy mode applied."]);
+  });
+}
+function setFeature(key,next) {
+  if (key==="usage") {state.toggles[key]=next;render();return;}
+  simulate(key,()=>{
+    if (invalid()) return fail(errors.validation);
+    state.toggles[key]=next;
+    if (key==="tun") state.restore=next;
+  });
+}
+function feature(key) {
+  const next=!state.toggles[key];
+  if (next&&key==="sys"&&state.toggles.tun) return fail(["请先关闭虚拟网卡。","Turn off TUN before enabling System Proxy."]);
+  if (next&&key==="tun"&&state.toggles.sys) return fail(["请先关闭系统代理。","Turn off System Proxy before enabling TUN."]);
+  if (next&&key==="sys"&&!portStates.mixed&&!portStates.http) return fail(["请先启用混合或 HTTP 端口。","Enable a mixed or HTTP port first."]);
+  if (next&&["sys","tun"].includes(key)&&!coreRunning()) return fail(["Mihomo 尚未运行。","Mihomo is not running."]);
+  if (next&&["sys","tun"].includes(key)&&!state.authorized) {
+    openForm(tr("管理员授权","Administrator Authorization"),`<p>${tr("确认本次会话的模拟授权。","Confirm simulated authorization for this session.")}</p>`,tr("授权","Authorize"),()=>{
+      if (state.scenario==="permission") {fail(errors.permission);return;}
+      state.authorized=true;
+      setFeature(key,true);
+    });
+    return;
+  }
+  if (next&&["sys","tun"].includes(key)&&state.scenario==="permission") return fail(errors.permission);
+  setFeature(key,next);
+}
+function restart() {
+  if (state.busy.has("restart")) return;
+  state.core="restarting";
+  simulate("restart",()=>{
+    state.core=state.scenario==="restart"?"stopped":"running";
+    if (!coreRunning()) {state.toggles.sys=false;state.toggles.tun=false;fail(errors.restart);}
+    else addLog("info",["Mihomo 已重启。","Mihomo restarted."]);
+  });
+}
+function showWindow() {
+  if (state.sessionEnded) {
+    state.sessionEnded=false;
+    state.core="running";
+    if (state.restore) {
+      if (state.scenario==="permission") fail(errors.permission);
+      else if (state.scenario==="restart") fail(errors.restart);
+      else {state.toggles.tun=true;state.authorized=true;}
+    }
+  }
+  state.window=true;render();
+}
+function closeWindow() {
+  state.window=false;
+  state.scroll[state.page]=$("#content").scrollTop;
+  render();
+}
+function quit() {
+  state.toggles.sys=false;state.toggles.tun=false;state.authorized=false;state.core="stopped";state.sessionEnded=true;
+  closeWindow();
+}
+function activateProfile(id) {
+  if (state.active===id) return;
+  simulate("profile",()=>{
+    if (invalid()) return fail(errors.validation);
+    state.active=id;
+    if (fields.dnsProtect&&activeProfile()?.options?.protectedDNS) state.toggles.dns=false;
+  });
+}
+function refreshProfiles(id) {
+  simulate("refresh",()=>{
+    if (state.scenario==="download") return fail(errors.download);
+    if (invalid()) return fail(errors.validation);
+    state.profiles.filter(item=>item.source&&(id==="all"||item.id===Number(id))).forEach(item=>{item.updated=Date.now();});
+  });
+}
+const modal=$("#modal");
+let onModalSubmit=null;
+function openForm(title,markup,label,onSubmit) {
+  onModalSubmit=onSubmit;
+  modal.innerHTML=`<form class="dialog-form" id="dialog-form"><div class="row"><h2 id="dialog-title">${esc(title)}</h2>
+    ${icon("×",tr("关闭","Close"),"close-dialog")}</div><p class="notice error" id="dialog-error" role="alert" hidden></p>
+    ${markup}<div class="tools dialog-actions">${button(onSubmit?tr("取消","Cancel"):tr("关闭","Close"),"close-dialog")}
+    ${onSubmit?`<button class="primary" type="submit">${esc(label)}</button>`:""}</div></form>`;
+  if (!modal.open) modal.showModal();
+}
+function modalFailure(pair) {
+  const note=$("#dialog-error");
+  note.textContent=Array.isArray(pair)?text(pair):pair;
+  note.hidden=false;
+  return false;
+}
+function modalInput(label,key,value="",type="text",attrs="") {
+  return `<label>${esc(label)}<input name="${key}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
+}
+const optionFields = [
+  ["homepage","自定义主页","Homepage","url"],["age","Age 解密密钥","Age Decryption Key","password"],
+  ["url","订阅 URL","Subscription URL","url"],["authorization","认证头","Authorization Header","password"],
+  ["agent","User Agent","User Agent","text"],["interval","更新间隔（分钟）","Update Interval (Minutes)","number"],
+  ["timeout","超时（秒）","Timeout (Seconds)","number"]
+];
+const optionFlags=[["viaProxy","通过代理更新","Update Through Proxy"],["automatic","自动更新","Automatic Updates"],
+  ["fixed","固定间隔","Fixed Interval"],["protectedDNS","自带 DNS 策略（模拟）","Provides DNS Policy (Simulation)"]];
+function profileInfo(id) {
+  const item=state.profiles.find(p=>p.id===id), options=item?.options??{};
+  const remote=!item||item.source;
+  const optionsMarkup=remote?optionFields.map(([key,zh,en,type])=>modalInput(tr(zh,en),key,key==="url"?item?.source:options[key],type,key==="url"?"required":"")).join("")+
+    optionFlags.map(([key,zh,en])=>`<label class="check"><input type="checkbox" name="${key}" ${checked(options[key])}>${tr(zh,en)}</label>`).join(""):"";
+  openForm(tr("编辑信息","Edit Information"),modalInput(tr("名称","Name"),"name",item?.name??"","text","required")+optionsMarkup,tr("保存","Save"),form=>{
+    if (invalid()) return modalFailure(errors.validation);
+    const url=String(form.get("url")??"");
+    if (remote&&!validURL(url)) return modalFailure(tr("请输入 HTTP 或 HTTPS URL。","Enter an HTTP or HTTPS URL."));
+    const nextOptions=Object.fromEntries(optionFields.filter(([key])=>key!=="url").map(([key])=>[key,String(form.get(key)??"")]));
+    optionFlags.forEach(([key])=>{nextOptions[key]=form.has(key);});
+    if (!item) {
+      if (state.scenario==="download") return modalFailure(errors.download);
+      const next={id:state.nextID++,name:String(form.get("name")),source:url,bindings:[],updated:Date.now(),options:nextOptions,yaml:"rules:\n  - MATCH,DIRECT",tunnels:""};
+      state.profiles.push(next);state.active=next.id;
+      if (fields.dnsProtect&&next.options?.protectedDNS) state.toggles.dns=false;
+    } else {
+      item.name=String(form.get("name"));
+      if (remote) {item.source=url;item.options=nextOptions;}
+    }
+    render();
+  });
+}
+function confirm(title, explanation, action, label=tr("移除","Remove")) {
+  openForm(title,`<p>${esc(explanation)}</p>`,label,action);
+}
+function removeProfile(id) {
+  const item=state.profiles.find(p=>p.id===id);
+  if (!item) return;
+  confirm(tr("移除配置","Remove Profile"),item.name,()=>{
+    if (state.active===id&&invalid()) return modalFailure(errors.validation);
+    state.profiles=state.profiles.filter(p=>p.id!==id);
+    if (state.active===id) state.active=state.profiles[0]?.id??null;
+    render();
+  });
+}
+function editor(title, initial, apply, optionalName=null) {
+  const nameField=optionalName===null?"":modalInput(tr("名称","Name"),"name",optionalName,"text","required");
+  openForm(title,nameField+`<input type="search" id="editor-search" placeholder="${tr("查找","Find")}" aria-label="${tr("查找","Find")}">
+    <details open><summary>YAML</summary><div class="editor"><pre id="line-numbers" aria-hidden="true"></pre><div class="editor-code"><pre id="yaml-highlight" aria-hidden="true"></pre><textarea id="editor" name="content" spellcheck="false" wrap="off" aria-label="YAML" required>${esc(initial)}</textarea></div></div></details>
+    <small id="editor-validation" role="status"></small>`,tr("保存","Save"),form=>{
+    const content=String(form.get("content"));
+    if (invalid()||!demoYAML(content)) return modalFailure(errors.validation);
+    apply(content,form.get("name"));
+    render();
+  });
+  updateEditor();
+}
+function demoYAML(value) {
+  const sample=value.trim();
+  if (!sample||sample.includes("\t")||sample.endsWith("[")||sample.endsWith("{")) return false;
+  return sample==="{}" || sample.startsWith("- ") || /^\s*[\w.-]+\+?:/m.test(sample);
+}
+function updateEditor() {
+  const editor=$("#editor");
+  if (!editor) return;
+  $("#line-numbers").textContent=editor.value.split("\n").map((_,i)=>i+1).join("\n");
+  $("#yaml-highlight").innerHTML=editor.value.split("\n").map(line=>{
+    const comment=/^(\s*)(#.*)$/.exec(line);
+    if(comment) return esc(comment[1])+`<span class="yaml-comment">${esc(comment[2])}</span>`;
+    const field=/^(\s*)([\w.+-]+)(:)(.*)$/.exec(line);
+    if(!field) return esc(line);
+    return esc(field[1])+`<span class="yaml-key">${esc(field[2])}</span>:<span class="yaml-value">${esc(field[4])}</span>`;
+  }).join("\n")+"\n";
+  syncEditorScroll(editor);
+  $("#editor-validation").textContent=demoYAML(editor.value)?tr("示例结构检查通过。","Sample structure check passed."):tr("请检查 YAML 格式。","Check the YAML format.");
+}
+function overrideEditor(id) {
+  const item=state.overrides.find(o=>o.id===id);
+  editor(item?tr("编辑内容","Edit Contents"):tr("新建 YAML","New YAML"),item?.yaml??"rules+:\n  - DOMAIN-SUFFIX,example.net,DIRECT",
+    (yaml,name)=>{if(item) item.yaml=yaml; else state.overrides.push({id:state.nextID++,name:String(name),yaml,global:false});},item?null:"");
+}
+let bindingDraft = null;
+function bindProfile(id, reopen=false) {
+  const profile=state.profiles.find(item=>item.id===id);
+  if (!profile) return;
+  if (!reopen) bindingDraft=[...profile.bindings];
+  const globals=state.overrides.filter(item=>item.global);
+  const selected=bindingDraft.map(key=>state.overrides.find(item=>item.id===key)).filter(item=>item&&!item.global);
+  const available=state.overrides.filter(item=>!item.global&&!bindingDraft.includes(item.id));
+  const globalRows=globals.map(item=>setting(item.name,tag(tr("全局","Global")))).join("");
+  const rows=selected.map((item,i)=>setting(item.name,`<div class="tools">${icon("↑",tr("前移","Move Earlier"),"binding-move",`${id}:${i}:-1`,i===0)}
+    ${icon("↓",tr("后移","Move Later"),"binding-move",`${id}:${i}:1`,i===selected.length-1)}
+    ${icon("−",tr("移除绑定","Remove Binding"),"binding-remove",`${id}:${item.id}`)}</div>`)).join("");
+  const add=available.length?popup("+",tr("添加绑定","Add Binding"),available.map(item=>menuAction(item.name,"binding-add",`${id}:${item.id}`)).join("")):"";
+  openForm(tr("绑定覆写","Bind Overrides"),`<p>${esc(profile.name)}</p><div>${globalRows}${rows}</div>${add||(!globals.length&&!rows?empty(tr("请先创建 YAML 覆写。","Create a YAML override first.")):"")}`,
+    tr("保存","Save"),()=>{
+      if (invalid()) return modalFailure(errors.validation);
+      profile.bindings=[...bindingDraft];render();
+    });
+}
+function syncEditorScroll(editor) {
+  $("#line-numbers").scrollTop=editor.scrollTop;
+  $("#yaml-highlight").scrollTop=editor.scrollTop;
+  $("#yaml-highlight").scrollLeft=editor.scrollLeft;
+}
+document.addEventListener("scroll",event=>{
+  if(event.target.id==="editor")syncEditorScroll(event.target);
+},true);
+function changeOrder(items,index,step) {
+  const next=index+step;
+  if (index>=0&&next>=0&&next<items.length) [items[index],items[next]]=[items[next],items[index]];
+}
+function validURL(value) {
+  try {return ["https:","http:"].includes(new URL(value).protocol);}
+  catch {return false;}
+}
+function importItem(page, source, yaml="") {
+  const url=source.startsWith("http://")||source.startsWith("https://");
+  if (url&&!validURL(source)) return fail(["请输入 HTTP 或 HTTPS URL。","Enter an HTTP or HTTPS URL."]);
+  simulate("import",()=>{
+    if (url&&state.scenario==="download") return fail(errors.download);
+    if (invalid()||(!url&&!demoYAML(yaml))) return fail(errors.validation);
+    const rawName=url?new URL(source).pathname.split("/").pop()||new URL(source).hostname:source;
+    const id=state.nextID++;
+    if (page==="profiles") {
+      state.profiles.push({id,name:rawName,source:url?source:"",bindings:[],updated:Date.now(),options:{},yaml:yaml||"rules:\n  - MATCH,DIRECT",tunnels:""});
+      state.active=id;
+    } else {
+      state.overrides.push({id,name:rawName,global:false,yaml:yaml||"rules+:\n  - DOMAIN-SUFFIX,example.net,DIRECT"});
+    }
+    state.urlDraft[page]="";
+    message(["已导入演示数据。","Sample data imported."]);
+  });
+}
+function localFile(page) {
+  const input=document.createElement("input");
+  input.type="file";
+  input.accept=".yaml,.yml";
+  input.hidden=true;
+  document.body.append(input);
+  input.addEventListener("cancel",()=>input.remove(),{once:true});
+  input.addEventListener("change",async()=>{
+    const file=input.files[0];
+    input.remove();
+    if (!file) return;
+    try {importItem(page,file.name,await file.text());}
+    catch {fail(errors.validation);}
+  },{once:true});
+  input.click();
+}
+function setField(key,value) {
+  const previous=fields[key];
+  if (typeof previous==="number") value=Number(value);
+  const wrongNumber=(key==="geoHours"&&(!Number.isInteger(value)||value<1||value>8760))||
+    ((key in portStates||key==="mtu")&&(!Number.isInteger(value)||value<1||value>65535));
+  const wrongAddress=(["geoIP","geoSite","mmdb","asn"].includes(key)&&!validURL(value))||(key==="controller"&&!/^127\.0\.0\.1:\d{1,5}$/.test(value));
+  if (invalid()||wrongNumber||wrongAddress) {fail(errors.validation);return false;}
+  fields[key]=value;
+  message(null);
+  return true;
+}
+function testNodes(value) {
+  if (state.nodeTest||!coreRunning()) return;
+  const [group,member]=value.split(":").map(Number);
+  const keys=Number.isNaN(member)||member===undefined?state.groups[group].members.map((_,i)=>`${group}:${i}`):[value];
+  state.expanded=group;state.nodeTest=true;
+  keys.forEach(key=>{state.latencies[key]="waiting";});
+  render();
+  after(400,()=>{
+    state.nodeTest=false;
+    const result=state.scenario==="download"?"failed":38;
+    keys.forEach(key=>{state.latencies[key]=result;});
+    render();
+  });
+}
+function removeConnections(value) {
+  if (state.connectionTab==="active"&&(state.pausedConnections||!coreRunning())) return;
+  const ids=new Set(value==="all"?displayedConnections().map(item=>item.id):[Number(value)]);
+  if (state.connectionTab==="closed") {
+    state.closed=state.closed.filter(item=>!ids.has(item.id));
+    if (state.pausedConnections) state.pausedConnections.closed=state.pausedConnections.closed.filter(item=>!ids.has(item.id));
+  } else {
+    state.closed=state.connections.filter(item=>ids.has(item.id)).concat(state.closed).slice(0,200);
+    state.connections=state.connections.filter(item=>!ids.has(item.id));
+  }
+  render();
+}
+function lookupIP() {
+  const request=++state.ipRequest;
+  state.ipStatus="pending";state.ipHidden=true;
+  render();
+  after(420,()=>{
+    if (request!==state.ipRequest) return;
+    state.ipStatus=state.scenario==="download"?"failed":"ready";
+    render();
+  });
+}
+function copyIP() {
+  if (!navigator.clipboard) return fail(["此浏览器无法复制 IP。","This browser cannot copy the IP address."]);
+  navigator.clipboard.writeText(ipAddress).then(()=>message(["已复制 IP 地址。","IP address copied."]),
+    ()=>fail(["无法复制 IP。","Could not copy the IP address."]));
+}
+const actions = {
+  page:changePage,mode,feature,restart,refresh:refreshProfiles,file:localFile,
+  "close-window":closeWindow,"show-window":showWindow,quit,"close-dialog":()=>modal.close(),
+  "clear-restore":()=>{state.restore=false;render();},
+  "field-toggle":key=>{setField(key,!fields[key]);render();},
+  "port-toggle":key=>{if(!invalid()) portStates[key]=!portStates[key];else fail(errors.validation);render();},
+  "random-port":key=>{setField(key,20000+Math.floor(Math.random()*30000));render();},
+  "token-visible":()=>{tokenVisible=!tokenVisible;render();},
+  "generate-token":()=>{setField("token","demo-"+Math.random().toString(36).slice(2,10));render();},
+  pac:()=>openForm(tr("自定义 PAC 脚本","Custom PAC Script"),`<label>PAC<textarea name="pac">${esc(fields.pac)}</textarea></label>`,tr("保存","Save"),form=>{
+    const value=String(form.get("pac"));
+    if (invalid()||!value.includes("FindProxyForURL")) return modalFailure(errors.validation);
+    fields.pac=value;render();
+  }),
+  resource:()=>simulate("resource",()=>{
+    if (invalid()) return fail(errors.validation);
+    state.resourceResult=state.scenario==="download"?errors.download:["资源刚刚更新。","Resources updated just now."];
+  }),
+  pref:key=>{state.prefs[key]=!state.prefs[key];render();},
+  group:value=>{state.expanded=state.expanded===Number(value)?-1:Number(value);state.filters.nodes="";state.nodeSearch=false;render();},
+  "node-search":value=>{const same=state.expanded===Number(value);state.expanded=Number(value);
+    state.nodeSearch=!(same&&state.nodeSearch);if(!state.nodeSearch)state.filters.nodes="";render();$('[data-filter="nodes"]')?.focus();},
+  "node-locate":value=>{state.expanded=Number(value);state.filters.nodes="";render();
+    const group=state.groups[state.expanded];const target=$(`#node-${value}-${group.members.indexOf(group.selected)}`);
+    target?.scrollIntoView({block:"nearest"});target?.querySelector("button")?.focus({preventScroll:true});},
+  "test-nodes":testNodes,
+  node:value=>{const [i,j]=value.split(":").map(Number);if(!coreRunning()||state.groups[i]?.type!=="Selector")return;
+    if(invalid())return fail(errors.validation);state.groups[i].selected=state.groups[i].members[j];render();},
+  "refresh-groups":()=>simulate("groups",()=>{if(invalid())fail(errors.validation);}),
+  rule:value=>{if(!coreRunning())return;if(invalid())return fail(errors.validation);state.ruleStates[Number(value)]=state.ruleStates[Number(value)]===false;render();},
+  profile:value=>activateProfile(Number(value)),
+  "profile-info":value=>profileInfo(Number(value)),
+  "profile-yaml":value=>{const item=state.profiles.find(p=>p.id===Number(value));if(item)editor(tr("编辑订阅","Edit Subscription"),item.yaml,yaml=>{item.yaml=yaml;});},
+  "profile-tunnel":value=>{const item=state.profiles.find(p=>p.id===Number(value));if(item)openForm(tr("编辑隧道","Edit Tunnels"),
+    `<label>TCP / UDP<textarea name="tunnels">${esc(item.tunnels)}</textarea></label>`,tr("保存","Save"),form=>{
+      if(invalid())return modalFailure(errors.validation);item.tunnels=String(form.get("tunnels"));render();
+    });},
+  "profile-qr":value=>{const item=state.profiles.find(p=>p.id===Number(value));if(item?.source)openForm(tr("订阅二维码","Subscription QR Code"),
+    (item.source==="https://example.net/demo.yaml"?`<img src="${sampleQR}" width="176" height="176" alt="${tr("演示订阅二维码","Sample Subscription QR Code")}" style="background:#fff;padding:10px">`:
+      `<p class="muted">${tr("此原型使用预置订阅演示二维码。","The prototype demonstrates QR codes with the sample subscription.")}</p>`)+`<p class="wrap">${esc(item.source)}</p>`);},
+  "profile-remove":value=>removeProfile(Number(value)),
+  "override-edit":value=>overrideEditor(Number(value)),
+  "override-name":value=>{const item=state.overrides.find(o=>o.id===Number(value));if(item)openForm(tr("重命名覆写","Rename Override"),
+    modalInput(tr("名称","Name"),"name",item.name,"text","required"),tr("保存","Save"),form=>{item.name=String(form.get("name"));render();});},
+  "override-global":value=>{if(invalid())return fail(errors.validation);const item=state.overrides.find(o=>o.id===Number(value));if(item){item.global=!item.global;render();}},
+  "override-order":value=>{const [id,step]=value.split(":").map(Number);if(invalid())return fail(errors.validation);changeOrder(state.overrides,state.overrides.findIndex(o=>o.id===id),step);render();},
+  "override-remove":value=>{const id=Number(value),item=state.overrides.find(o=>o.id===id);if(item)confirm(tr("移除覆写","Remove Override"),item.name,()=>{
+    if(invalid())return modalFailure(errors.validation);state.overrides=state.overrides.filter(o=>o.id!==id);state.profiles.forEach(p=>{p.bindings=p.bindings.filter(key=>key!==id);});render();
+  });},
+  bindings:value=>bindProfile(Number(value)),
+  "binding-add":value=>{const [id,key]=value.split(":").map(Number);bindingDraft.push(key);bindProfile(id,true);},
+  "binding-remove":value=>{const [id,key]=value.split(":").map(Number);bindingDraft=bindingDraft.filter(item=>item!==key);bindProfile(id,true);},
+  "binding-move":value=>{const [id,index,step]=value.split(":").map(Number);const active=bindingDraft.filter(key=>state.overrides.some(item=>item.id===key&&!item.global));
+    const movable=new Set(active);changeOrder(active,index,step);bindingDraft=bindingDraft.map(key=>movable.has(key)?active.shift():key);bindProfile(id,true);},
+  "connection-tab":value=>{state.connectionTab=value;render();},
+  "connection-direction":()=>{state.ascending=!state.ascending;render();},
+  "connection-view":()=>{state.compact=!state.compact;render();},
+  "connection-pause":()=>{state.pausedConnections=state.pausedConnections?null:{active:[...connectionSnapshot()],closed:[...state.closed]};render();},
+  "connection-remove":removeConnections,
+  "connection-details":value=>{const item=[...state.connections,...state.closed].find(entry=>entry.id===Number(value));if(!item)return;
+    const values=[[tr("进程","Process"),item.process],[tr("来源","Source"),item.source],[tr("目标","Destination"),item.destination],
+      [tr("协议","Protocol"),item.protocol],[tr("代理链","Proxy Chain"),item.group+" → "+item.node],[tr("规则","Rule"),"DomainSuffix"],
+      [tr("开始时间","Start Time"),hitTime(Date.now()-item.age*1000)],[tr("上传量","Uploaded"),bytes(item.up)],[tr("下载量","Downloaded"),bytes(item.down)]];
+    openForm(tr("连接详情","Connection Details"),values.map(([label,entry])=>setting(label,readout(entry))).join(""));},
+  "log-pause":()=>{state.pausedLogs=state.pausedLogs?null:[...state.logs];render();},
+  "log-clear":()=>{state.logs=[];if(state.pausedLogs)state.pausedLogs=[];render();},
+  "ip-lookup":lookupIP,"ip-copy":copyIP,"ip-visibility":()=>{state.ipHidden=!state.ipHidden;render();},
+  "topology-pause":()=>{state.topologySnapshot=state.topologySnapshot?null:[...connectionSnapshot()];render();},
+  "latency-test":()=>{state.latencyStatus="pending";render();after(470,()=>{state.latencyStatus="ready";
+    state.latencyValues=state.latencyTargets.map((_,i)=>state.scenario==="download"?null:26+i*37);render();});},
+  "latency-add":()=>openForm(tr("添加延迟目标","Add Latency Target"),
+    modalInput(tr("名称","Name"),"name","","text","required")+modalInput("URL","url","","url","required"),tr("添加","Add"),form=>{
+      const url=String(form.get("url"));if(!validURL(url))return modalFailure(tr("请输入 HTTP 或 HTTPS URL。","Enter an HTTP or HTTPS URL."));
+      if(!state.latencyTargets.some(item=>item.url===url))state.latencyTargets.push({name:String(form.get("name")),url,custom:true});render();
+    }),
+  "latency-remove":value=>{const i=Number(value);if(state.latencyTargets[i]?.custom){state.latencyTargets.splice(i,1);state.latencyValues.splice(i,1);render();}},
+  "usage-range":value=>{state.usageRange=value;render();},
+  "usage-category":value=>{state.usageCategory=value;state.usageSelection=null;render();},
+  "usage-select":value=>{state.usageSelection=ranking[state.usageCategory][Number(value)];render();},
+  "usage-show-all":()=>{state.usageSelection=null;render();},
+  "usage-clear":()=>confirm(tr("清除用量历史？","Clear Usage History?"),tr("将清除已保存的会话、流量及明细。","Saved sessions, traffic, and breakdowns will be cleared."),
+    ()=>{state.usageCleared=true;state.usageSelection=null;render();},tr("清除","Clear"))
+};
+document.addEventListener("click",event=>{
+  const target=event.target.closest("button[data-act]");
+  if (target&&!target.disabled) actions[target.dataset.act]?.(target.dataset.value);
+  else if (!event.target.closest(".popup")) document.querySelectorAll(".popup[open]").forEach(item=>{item.open=false;});
+});
+document.addEventListener("toggle",event=>{
+  const group=event.target.dataset?.navGroup;
+  if (group&&event.target.isConnected) {
+    if(event.target.open)state.openGroups.add(group);else state.openGroups.delete(group);
+  }
+},true);
+document.addEventListener("keydown",event=>{
+  const modeButton=event.target.closest('[data-act="mode"]');
+  if (modeButton?.closest(".segments")&&["ArrowLeft","ArrowRight"].includes(event.key)) {
+    event.preventDefault();
+    const options=Object.keys(modes);
+    const step=event.key==="ArrowLeft"?-1:1;
+    const next=options[(options.indexOf(modeButton.dataset.value)+step+options.length)%options.length];
+    mode(next);
+    $(`.segments [data-value="${next}"]`)?.focus();
+  } else if ((event.metaKey||event.ctrlKey)&&state.window&&["w",","].includes(event.key)) {
+    event.preventDefault();
+    if(event.key==="w")closeWindow();else changePage("settings");
+  }
+});
+document.addEventListener("submit",event=>{
+  if(event.target.id==="dialog-form") {
+    event.preventDefault();
+    if(onModalSubmit?.(new FormData(event.target))!==false)modal.close();
+  }
+  if(event.target.id==="url-import") {
+    event.preventDefault();
+    const url=$("#import-url").value.trim();
+    if(validURL(url))importItem(state.page,url);
+    else fail(["请输入 HTTP 或 HTTPS URL。","Enter an HTTP or HTTPS URL."]);
+  }
+});
+document.addEventListener("input",event=>{
+  const target=event.target;
+  const scope=target.dataset.filter;
+  if(scope) {
+    const position=target.selectionStart;
+    state.filters[scope]=target.value;
+    render();
+    const next=$(`[data-filter="${scope}"]`);
+    next?.focus({preventScroll:true});next?.setSelectionRange(position,position);
+  }
+  if(target.id==="import-url")state.urlDraft[state.page]=target.value;
+  if(target.id==="editor")updateEditor();
+});
+document.addEventListener("keydown",event=>{
+  if(event.target.id==="editor-search"&&event.key==="Enter"&&event.target.value){
+    event.preventDefault();
+    const target=event.target;
+    const editor=$("#editor"),index=editor.value.toLowerCase().indexOf(target.value.toLowerCase());
+    if(index>=0){editor.focus();editor.setSelectionRange(index,index+target.value.length);}
+  }
+});
+document.addEventListener("change",event=>{
+  const target=event.target, value=target.value;
+  if(target.dataset.field) {
+    const key=target.dataset.field;
+    if(!setField(key,value))target.value=fields[key];
+    if(target.tagName==="SELECT")render();
+    return;
+  }
+  const changes={
+    "preview-language":()=>{previewLanguage=value;if(state.prefs.language==="system")language=value;},
+    "app-language":()=>{state.prefs.language=value;language=value==="system"?previewLanguage:value;},
+    "preview-appearance":()=>{previewAppearance=value;state.prefs.appearance="system";},
+    "app-appearance":()=>{state.prefs.appearance=value;},
+    scenario:()=>{state.scenario=value;message(null);state.topologySnapshot=null;state.pausedConnections=null;},
+    frequency:()=>{state.prefs.frequency=value;},
+    "connection-sort":()=>{state.connectionSort=value;},
+    "log-level":()=>{state.logLevel=value;},
+    "ip-provider":()=>{state.ipProvider=value;lookupIP();}
+  };
+  if(changes[target.id]){changes[target.id]();if(target.id!=="ip-provider")render();}
+});
+systemDark.addEventListener("change",applyAppearance);
+render();
+</script>
+</body>
+</html>
