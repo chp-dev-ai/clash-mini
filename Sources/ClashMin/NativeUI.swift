@@ -1805,7 +1805,11 @@ private final class NodeCell: NSTableCellView {
         reading.setAccessibilityLabel(String.localizedStringWithFormat(T("Test %@ latency"), node.name))
         reading.setAccessibilityValue(label)
         reading.toolTip = T("Test Node Latency")
-        reading.isEnabled = test != nil
+        if case .testing = node.details.latency {
+            reading.isEnabled = false
+        } else {
+            reading.isEnabled = test != nil
+        }
         selectNode = select.map { select in { select(node.name) } }
         surface.primaryAction = selectNode
         surface.acceptsClicksOnContent = selectNode != nil
@@ -3582,9 +3586,9 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
             locateProxyButtons[name] = locate
             let testGroup = iconButton("speedometer", T("Test Group Latency")) { [weak self] in
                 self?.selectProxyGroup(name)
-                self?.model.testProxyNodes(nodes, in: name)
+                self?.model.testProxyGroup(name)
             }
-            testGroup.isEnabled = !nodes.isEmpty && model.canTestProxyNodes
+            testGroup.isEnabled = model.canTestProxyGroup(name)
             let fold = iconButton(expanded ? "chevron.down" : "chevron.right",
                                   T(expanded ? "Collapse Group" : "Expand Group"), toggle)
             fold.setAccessibilityExpanded(expanded)
@@ -3610,7 +3614,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
                 let select: ((String) -> Void)? = type == "Selector" && model.canSelectProxyNodes
                     ? { [weak self] node in self?.model.selectNode(group: name, node: node) } : nil
                 let test: ((String) -> Void)? = model.canTestProxyNodes
-                    ? { [weak self] node in self?.model.testProxyNodes([node], in: name) } : nil
+                    ? { [weak self] node in self?.model.testProxyNode(node, in: name) } : nil
                 let grid = NodeGrid(group: name, nodes: values, selected: group.selected, select: select, test: test)
                 nodeGrid = grid
                 grid.filter(nodeQuery)

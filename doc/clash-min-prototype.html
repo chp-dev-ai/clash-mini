@@ -174,7 +174,7 @@ const state = {
     {name:"媒体分组",type:"Selector",members:["默认分组","DIRECT"],selected:"默认分组"},
     {name:"备用分组",type:"Selector",members:["示例节点 A","示例节点 B","DIRECT"],selected:"示例节点 B"}
   ],
-  expanded:0,nodeSearch:false,latencies:{},nodeTest:false,
+  expanded:0,nodeSearch:false,latencies:{},nodeTests:new Set(),
   ruleStates:initialRules.map(() => true),resourceResult:null,logLevel:"info",pausedLogs:null,
   logs:[
     ["10:42:00","info",["Mihomo 已加载配置。","Mihomo loaded the configuration."]],
@@ -496,14 +496,14 @@ function groupsPage() {
     const expanded=state.expanded===i;
     const title=`<div class="row adaptive"><div class="stack group-title"><strong>${button(group.name,"group",i,{style:"plain",attrs:`aria-expanded="${expanded}"`})}</strong><small>${esc(group.type)} · ${esc(group.selected)}</small></div>
       <div class="tools">${tag(group.members.length)}${icon("⌕",tr("搜索节点","Search Nodes"),"node-search",i)}${icon("⊙",tr("定位当前节点","Locate Current Node"),"node-locate",i)}
-      ${icon("◴",tr("测试分组延迟","Test Group Latency"),"test-nodes",i,state.nodeTest||!coreRunning())}${icon(expanded?"⌄":"›",expanded?tr("收起分组","Collapse Group"):tr("展开分组","Expand Group"),"group",i)}</div></div>`;
+      ${icon("◴",tr("测试分组延迟","Test Group Latency"),"test-nodes",i,state.nodeTests.has(i)||!coreRunning()||!group.members.some((_,j)=>state.latencies[`${i}:${j}`]!=="waiting"))}${icon(expanded?"⌄":"›",expanded?tr("收起分组","Collapse Group"):tr("展开分组","Expand Group"),"group",i)}</div></div>`;
     const nodes=group.members.map((node,j)=>{
       if (!matches("nodes",node)) return "";
       const key=`${i}:${j}`, latency=state.latencies[key];
       const label=latency==="waiting"?tr("测试中…","Testing…"):latency==="failed"?tr("测试失败","Test Failed"):latency?latency+" ms":tr("测试","Test");
       return `<div class="node${node===group.selected?" selected":""}" id="node-${key.replace(":","-")}">
         ${button(node,"node",key,{style:"plain",disabled:group.type!=="Selector"||!coreRunning(),attrs:`aria-pressed="${node===group.selected}"`})}
-        <div class="row"><small>Direct · UDP</small>${button(label,"test-nodes",key,{style:"plain latency",title:tr("测试节点延迟","Test Node Latency"),disabled:state.nodeTest||!coreRunning()})}</div></div>`;
+        <div class="row"><small>Direct · UDP</small>${button(label,"test-nodes",key,{style:"plain latency",title:tr("测试节点延迟","Test Node Latency"),disabled:latency==="waiting"||!coreRunning()})}</div></div>`;
     }).join("");
     return panel("",title+(expanded?(state.nodeSearch?search("nodes",tr("搜索节点","Search Nodes")):"")+
       (nodes?`<div class="node-grid">${nodes}</div>`:empty(tr("没有匹配的节点。","No matching nodes."))):""));
@@ -958,16 +958,19 @@ function setField(key,value) {
   return true;
 }
 function testNodes(value) {
-  if (state.nodeTest||!coreRunning()) return;
   const [group,member]=value.split(":").map(Number);
-  const keys=Number.isNaN(member)||member===undefined?state.groups[group].members.map((_,i)=>`${group}:${i}`):[value];
-  state.expanded=group;state.nodeTest=true;
+  const wholeGroup=member===undefined;
+  if (!coreRunning()||(wholeGroup&&state.nodeTests.has(group))) return;
+  const candidates=wholeGroup?state.groups[group].members.map((_,i)=>`${group}:${i}`):[value];
+  const keys=candidates.filter(key=>state.latencies[key]!=="waiting");
+  if (!keys.length) return;
+  state.expanded=group;
+  if (wholeGroup) state.nodeTests.add(group);
   keys.forEach(key=>{state.latencies[key]="waiting";});
   render();
   after(400,()=>{
-    state.nodeTest=false;
-    const result=state.scenario==="download"?"failed":38;
-    keys.forEach(key=>{state.latencies[key]=result;});
+    if (wholeGroup) state.nodeTests.delete(group);
+    keys.forEach(key=>{state.latencies[key]=state.scenario==="download"?"failed":38+Number(key.split(":")[1])*7;});
     render();
   });
 }

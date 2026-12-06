@@ -157,8 +157,12 @@ final class AppModel {
     var proxyDetailsLoaded: Bool { loaded.contains(.proxies) }
     private var providerNodes: [String: [ProviderNode]] = [:]
     private var measuredLatencies: [String: [String: ProxyLatency]] = [:]
-    private var proxyTest: (group: String, nodes: Set<String>)?
-    private var proxyTestTask: Task<Void, Never>?
+    private struct ProxyTest: Hashable {
+        let group: String
+        let node: String?
+    }
+    private var testingProxyNodes: [String: Set<String>] = [:]
+    private var proxyTestTasks: [ProxyTest: Task<Void, Never>] = [:]
     private var changingRouting = false
     private var pendingProxyMode: (mode: String, onError: (() -> Void)?)?
     private var pendingProxySelections: [String: (node: String, onError: (() -> Void)?)] = [:]
@@ -290,7 +294,13 @@ final class AppModel {
     var canToggleTUN: Bool { !busy && (tun || (!proxyEnabled && !systemProxy.hasChanges)) }
     var canChangeProxyMode: Bool { !busy || changingRouting || applyingSubscriptionRefresh }
     var canSelectProxyNodes: Bool { (running || applyingSubscriptionRefresh) && canChangeProxyMode }
-    var canTestProxyNodes: Bool { running && canChangeProxyMode && !applyingSubscriptionRefresh && proxyDetailsLoaded && proxyTestTask == nil }
+    var canTestProxyNodes: Bool {
+        running && canChangeProxyMode && !applyingSubscriptionRefresh && proxyDetailsLoaded
+    }
+    func canTestProxyGroup(_ group: String) -> Bool {
+        guard canTestProxyNodes, proxyTestTasks[ProxyTest(group: group, node: nil)] == nil else { return false }
+        return proxyGroups[group]?.members.contains { testingProxyNodes[group]?.contains($0) != true } == true
+    }
     var canRefreshSubscriptions: Bool { !busy && subscriptionRefresh == nil }
     var statusMessage: String {
         if !notice.isEmpty { return notice }
@@ -329,7 +339,7 @@ final class AppModel {
 
     func proxyNodeDetails(_ node: String, in group: String) -> ProxyNodeDetails {
         var details = providerNode(node, in: group)?.details ?? nodeDetails[node] ?? ProxyNodeDetails(nil)
-        if proxyTest?.group == group, proxyTest?.nodes.contains(node) == true {
+        if testingProxyNodes[group]?.contains(node) == true {
             details.latency = .testing
         } else if let measured = measuredLatencies[group]?[node] {
             details.latency = measured
@@ -1094,40 +1104,76 @@ final class AppModel {
         proxyGroups[group]?.selected = node
     }
 
-    func testProxyNodes(_ names: [String], in group: String) {
-        guard canTestProxyNodes else { return }
-        let members = Set(proxyGroups[group]?.members ?? [])
-        let nodes = Array(Set(names).intersection(members)).sorted()
+    func testProxyGroup(_ group: String) {
+        guard canTestProxyGroup(group), let members = proxyGroups[group]?.members else { return }
+        let nodes = Set(members).subtracting(testingProxyNodes[group] ?? []).sorted()
+        startProxyTest(ProxyTest(group: group, node: nil), nodes: nodes)
+    }
+
+    func testProxyNode(_ node: String, in group: String) {
+        guard canTestProxyNodes, proxyGroups[group]?.members.contains(node) == true,
+              testingProxyNodes[group]?.contains(node) != true else { return }
+        startProxyTest(ProxyTest(group: group, node: node), nodes: [node])
+    }
+
+    private func startProxyTest(_ test: ProxyTest, nodes: [String]) {
         guard !nodes.isEmpty else { return }
+        let group = test.group
 
         var query = URLComponents()
         let configuredURL = groupTestSettings[group]?.url
-        let testURL = configuredURL.flatMap { $0.isEmpty ? nil : $0 } ?? "https://www.gstatic.com/generate_204"
+        let testURL = configuredURL.flatMap { $0.isEmpty ? nil : $0 } ?? "https://captive.apple.com/hotspot-detect.html"
         query.queryItems = [
             URLQueryItem(name: "url", value: testURL),
             URLQueryItem(name: "timeout", value: "5000")
         ]
         guard let encodedQuery = query.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") else { return }
 
-        proxyTest = (group, Set(nodes))
-        proxyTestTask = Task {
-            let delay = await core.proxyDelay(at: "/proxies/DIRECT/delay?" + encodedQuery) ?? 0
-            guard !Task.isCancelled else { return }
-            let result: ProxyLatency = delay > 0 ? .measured(delay) : .failed
-            for node in nodes {
-                measuredLatencies[group, default: [:]][node] = result
-            }
-            proxyTest = nil
-            proxyTestTask = nil
-            update?(.proxies)
+        let requests = nodes.map { node in
+            let segment = Mihomo.segment(node)
+            let path = providerNode(node, in: group).map {
+                "/providers/proxies/" + Mihomo.segment($0.provider) + "/" + segment + "/healthcheck"
+            } ?? "/proxies/" + segment + "/delay"
+            return (node: node, path: path + "?" + encodedQuery)
+        }
+        testingProxyNodes[group, default: []].formUnion(nodes)
+        proxyTestTasks[test] = Task {
+            await runProxyTests(requests, for: test)
         }
         update?(.proxies)
     }
 
+    private func runProxyTests(_ requests: [(node: String, path: String)], for test: ProxyTest) async {
+        let group = test.group
+        let batchSize = 8
+        for start in stride(from: 0, to: requests.count, by: batchSize) {
+            guard running, !Task.isCancelled else { break }
+            let batch = requests[start..<min(start + batchSize, requests.count)]
+            await withTaskGroup(of: (String, ProxyLatency).self) { tasks in
+                for request in batch {
+                    tasks.addTask { [core] in
+                        let delay = await core.proxyDelay(at: request.path) ?? 0
+                        return (request.node, delay > 0 ? .measured(delay) : .failed)
+                    }
+                }
+                for await (node, result) in tasks where !Task.isCancelled {
+                    measuredLatencies[group, default: [:]][node] = result
+                    testingProxyNodes[group]?.remove(node)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if start + batchSize < requests.count { update?(.proxies) }
+        }
+        guard !Task.isCancelled else { return }
+        if testingProxyNodes[group]?.isEmpty == true { testingProxyNodes[group] = nil }
+        proxyTestTasks[test] = nil
+        update?(.proxies)
+    }
+
     private func cancelProxyTest() {
-        proxyTestTask?.cancel()
-        proxyTestTask = nil
-        proxyTest = nil
+        for task in proxyTestTasks.values { task.cancel() }
+        proxyTestTasks.removeAll()
+        testingProxyNodes.removeAll()
     }
 
     private func selectionKey(_ group: String) -> String { (settings.active?.uuidString ?? "-") + "/" + group }
