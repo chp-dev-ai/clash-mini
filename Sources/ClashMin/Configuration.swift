@@ -139,6 +139,7 @@ struct Settings: Codable {
     var snifferOptions: SnifferOptions?
     var confirmedProfileDNS: String?
     var showStatusMenu: Bool?
+    var automaticSubscriptionUpdates: Bool?
     var subscriptionUpdateFrequency: SubscriptionUpdateFrequency?
     var useSystemDNSInDirectMode: Bool?
 

@@ -7,7 +7,7 @@ struct SubscriptionOptions: Codable, Equatable {
     var authorization: String?
     var userAgent: String?
     var useProxy = false
-    var automatic = false
+    var automatic = true
     var intervalMinutes = 1440
     var fixedInterval = false
     var timeout: Int?

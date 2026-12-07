@@ -750,8 +750,11 @@ final class AppModel {
     func saveAppPreferences(_ edit: (inout Settings) -> Void) throws {
         var next = settings
         edit(&next)
+        let scheduleChanged = next.automaticSubscriptionUpdates != settings.automaticSubscriptionUpdates ||
+            next.subscriptionUpdateFrequency != settings.subscriptionUpdateFrequency
         try store.save(next)
         settings = next
+        if scheduleChanged { scheduleSubscriptionUpdates() }
     }
 
     func importProfile(_ url: URL, remote: Bool) async throws {
@@ -944,36 +947,40 @@ final class AppModel {
     }
 
     private func scheduleSubscriptionUpdates() {
-        guard subscriptionTimer == nil else { return }
+        subscriptionTimer?.cancel()
+        subscriptionTimer = nil
+        guard settings.automaticSubscriptionUpdates == true else { return }
         subscriptionTimer = Task { [weak self] in
             while !Task.isCancelled {
+                guard self != nil else { return }
+                self?.refreshDueSubscription()
                 try? await Task.sleep(for: .seconds(30))
-                guard !Task.isCancelled, let self else { return }
-                refreshDueSubscription()
             }
         }
     }
 
     func refreshDueSubscription() {
-        guard canRefreshSubscriptions else { return }
+        guard settings.automaticSubscriptionUpdates == true, canRefreshSubscriptions else { return }
         let now = Date()
-        guard let due = settings.profiles.first(where: { profile in
-            guard profile.source != nil, let options = profile.subscriptionOptions, options.automatic,
-                  !options.useProxy || running else { return false }
-            let interval = TimeInterval(profile.updateIntervalMinutes(
-                defaultFrequency: settings.subscriptionUpdateFrequency)) * 60
-            return now.timeIntervalSince(profile.updated) >= interval &&
-                now.timeIntervalSince(subscriptionAttempts[profile.id] ?? .distantPast) >= min(interval, 900)
-        }) else { return }
-        subscriptionAttempts[due.id] = now
-        refreshSubscriptions(due.id)
+        refreshSubscriptions(settings.profiles.filter { isSubscriptionDue($0, at: now) }, automatically: true)
+    }
+
+    private func isSubscriptionDue(_ profile: Profile, at now: Date) -> Bool {
+        let options = profile.subscriptionOptions ?? SubscriptionOptions()
+        guard profile.source != nil, options.automatic, !options.useProxy || running else { return false }
+        let interval = TimeInterval(profile.updateIntervalMinutes(defaultFrequency: settings.subscriptionUpdateFrequency)) * 60
+        return now.timeIntervalSince(profile.updated) >= interval &&
+            now.timeIntervalSince(subscriptionAttempts[profile.id] ?? .distantPast) >= min(interval, 900)
     }
 
     func refreshSubscriptions(_ id: UUID? = nil) {
         guard canRefreshSubscriptions else { return }
-        let remote = settings.profiles.filter { $0.source != nil && (id == nil || $0.id == id) }
-        guard !remote.isEmpty else { return }
-        let ordered = remote.filter { $0.id != settings.active } + remote.filter { $0.id == settings.active }
+        refreshSubscriptions(settings.profiles.filter { $0.source != nil && (id == nil || $0.id == id) })
+    }
+
+    private func refreshSubscriptions(_ profiles: [Profile], automatically: Bool = false) {
+        guard !profiles.isEmpty else { return }
+        let ordered = profiles.filter { $0.id != settings.active } + profiles.filter { $0.id == settings.active }
         notice = ""
         isError = false
         subscriptionRefreshError = nil
@@ -986,6 +993,13 @@ final class AppModel {
             var failures: [String] = []
             for profile in ordered {
                 guard !Task.isCancelled else { return }
+                if automatically {
+                    guard settings.automaticSubscriptionUpdates == true else { break }
+                    let now = Date()
+                    guard let current = settings.profiles.first(where: { $0.id == profile.id }),
+                          isSubscriptionDue(current, at: now) else { continue }
+                    subscriptionAttempts[profile.id] = now
+                }
                 do { try await refreshProfile(profile.id) }
                 catch {
                     guard !Task.isCancelled else { return }

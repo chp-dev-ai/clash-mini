@@ -122,6 +122,7 @@
 "Stop Restoring TUN" = "取消启动时恢复";
 "Launch at Login" = "开机自启动";
 "Show Menu Bar Icon" = "显示菜单栏图标";
+"Enable Subscription Updates" = "开启更新订阅";
 "Subscription Update Frequency" = "订阅更新频率";
 "Per Subscription" = "按订阅设置";
 "Every Hour" = "每小时";

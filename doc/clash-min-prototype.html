@@ -157,7 +157,7 @@ const exampleNodes = ["示例节点 A","示例节点 B","示例节点 C","示例
 const state = {
   page:"proxies",mode:"rule",core:"running",window:true,sessionEnded:false,scenario:"normal",
   toggles:{sys:false,tun:false,dns:false,sniff:false,usage:true},
-  prefs:{language:"system",appearance:"system",menu:true,login:false,frequency:"profile",directDNS:false},
+  prefs:{language:"system",appearance:"system",menu:true,login:false,subscriptionUpdates:false,frequency:"profile",directDNS:false},
   authorized:false,restore:false,notice:null,busy:new Set(),scroll:{},openGroups:new Set(),filters:{},
   active:1,nextID:5,urlDraft:{profiles:"",overrides:""},
   profiles:[
@@ -482,7 +482,8 @@ function settingsPage() {
     pref("menu",tr("显示菜单栏图标","Show Menu Bar Icon")))+
     panel(tr("启动与更新","Startup and Updates"),
       pref("login",tr("登录时启动","Open at Login"))+
-      setting(tr("订阅更新频率","Subscription Update Frequency"),selectControl(tr("订阅更新频率","Subscription Update Frequency"),"frequency",frequencies,state.prefs.frequency)))+
+      pref("subscriptionUpdates",tr("开启更新订阅","Enable Subscription Updates"))+
+      setting(tr("订阅更新频率","Subscription Update Frequency"),selectControl(tr("订阅更新频率","Subscription Update Frequency"),"frequency",frequencies,state.prefs.frequency,state.prefs.subscriptionUpdates?"":"disabled")))+
     panel(tr("网络","Network"),pref("directDNS",tr("直连模式使用系统默认 DNS","Use System DNS in Direct Mode")))+
     panel(tr("关于","About"),setting(tr("应用版本","Application Version"),readout("0.1.0"))));
 }

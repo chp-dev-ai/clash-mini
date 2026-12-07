@@ -34,6 +34,43 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertEqual(profile.updateIntervalMinutes(), 300)
     }
 
+    @MainActor
+    func testLegacySettingsDoNotScheduleUpdatesUntilEnabled() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = ConfigurationStore(directory: folder)
+        try store.prepare()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var options = SubscriptionOptions()
+        options.automatic = true
+        let profile = Profile(name: "Subscription", source: URL(string: "http://127.0.0.1:1/profile"),
+                              yaml: "rules: []", updated: .distantPast, subscriptionOptions: options)
+        try store.save(Settings(profiles: [profile], subscriptionUpdateFrequency: .hourly))
+        let model = try AppModel(folder: folder, executable: URL(fileURLWithPath: "/usr/bin/true"))
+        defer { try? model.shutdown() }
+
+        model.refreshDueSubscription()
+        XCTAssertTrue(model.canRefreshSubscriptions, "A saved frequency alone must not start automatic updates.")
+        try model.saveAppPreferences { $0.automaticSubscriptionUpdates = true }
+        XCTAssertEqual(try store.load().automaticSubscriptionUpdates, true)
+        model.refreshDueSubscription()
+        XCTAssertFalse(model.canRefreshSubscriptions, "Enabling updates must allow the due subscription to refresh.")
+    }
+
+    @MainActor
+    func testManualSubscriptionRefreshWithScheduleDisabled() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = ConfigurationStore(directory: folder)
+        try store.prepare()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let profile = Profile(name: "Subscription", source: URL(string: "http://127.0.0.1:1/profile"), yaml: "rules: []")
+        try store.save(Settings(profiles: [profile], automaticSubscriptionUpdates: false))
+        let model = try AppModel(folder: folder, executable: URL(fileURLWithPath: "/usr/bin/true"))
+        defer { try? model.shutdown() }
+
+        model.refreshSubscriptions(profile.id)
+        XCTAssertFalse(model.canRefreshSubscriptions, "Manual refresh must still be available.")
+    }
+
     func testTUNToggleOnlyUsesHotPatchWhenOtherConfigurationMatches() throws {
         var settings = Settings()
         settings.dns = true
