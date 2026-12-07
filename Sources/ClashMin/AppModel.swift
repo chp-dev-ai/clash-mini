@@ -580,7 +580,7 @@ final class AppModel {
     }
 
     func start() async throws {
-        defer { scheduleSubscriptionUpdates() }
+        defer { scheduleSubscriptionUpdates(onLaunch: true) }
         guard settings.restoreTUNOnLaunch == true else {
             try await commit(settings, persist: false)
             return
@@ -750,11 +750,10 @@ final class AppModel {
     func saveAppPreferences(_ edit: (inout Settings) -> Void) throws {
         var next = settings
         edit(&next)
-        let scheduleChanged = next.automaticSubscriptionUpdates != settings.automaticSubscriptionUpdates ||
-            next.subscriptionUpdateFrequency != settings.subscriptionUpdateFrequency
+        let frequencyChanged = next.subscriptionUpdateFrequency != settings.subscriptionUpdateFrequency
         try store.save(next)
         settings = next
-        if scheduleChanged { scheduleSubscriptionUpdates() }
+        if frequencyChanged { scheduleSubscriptionUpdates() }
     }
 
     func importProfile(_ url: URL, remote: Bool) async throws {
@@ -946,30 +945,36 @@ final class AppModel {
         try await core.validate(temp)
     }
 
-    private func scheduleSubscriptionUpdates() {
+    private enum SubscriptionRefreshTrigger {
+        case manual, scheduled, launch
+    }
+
+    private func scheduleSubscriptionUpdates(onLaunch: Bool = false) {
         subscriptionTimer?.cancel()
-        subscriptionTimer = nil
-        guard settings.automaticSubscriptionUpdates == true else { return }
         subscriptionTimer = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            self?.checkSubscriptionUpdates(onLaunch: onLaunch)
             while !Task.isCancelled {
-                guard self != nil else { return }
-                self?.refreshDueSubscription()
                 try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled, self != nil else { return }
+                self?.checkSubscriptionUpdates()
             }
         }
     }
 
-    func refreshDueSubscription() {
-        guard settings.automaticSubscriptionUpdates == true, canRefreshSubscriptions else { return }
+    func checkSubscriptionUpdates(onLaunch: Bool = false) {
+        guard canRefreshSubscriptions else { return }
+        let trigger: SubscriptionRefreshTrigger = onLaunch && settings.updatesSubscriptionsOnLaunch ? .launch : .scheduled
         let now = Date()
-        refreshSubscriptions(settings.profiles.filter { isSubscriptionDue($0, at: now) }, automatically: true)
+        let eligible = settings.profiles.filter { shouldAutomaticallyRefresh($0, at: now, trigger: trigger) }
+        refreshSubscriptions(eligible, trigger: trigger)
     }
 
-    private func isSubscriptionDue(_ profile: Profile, at now: Date) -> Bool {
+    private func shouldAutomaticallyRefresh(_ profile: Profile, at now: Date, trigger: SubscriptionRefreshTrigger) -> Bool {
         let options = profile.subscriptionOptions ?? SubscriptionOptions()
         guard profile.source != nil, options.automatic, !options.useProxy || running else { return false }
         let interval = TimeInterval(profile.updateIntervalMinutes(defaultFrequency: settings.subscriptionUpdateFrequency)) * 60
-        return now.timeIntervalSince(profile.updated) >= interval &&
+        return (trigger == .launch || now.timeIntervalSince(profile.updated) >= interval) &&
             now.timeIntervalSince(subscriptionAttempts[profile.id] ?? .distantPast) >= min(interval, 900)
     }
 
@@ -978,7 +983,7 @@ final class AppModel {
         refreshSubscriptions(settings.profiles.filter { $0.source != nil && (id == nil || $0.id == id) })
     }
 
-    private func refreshSubscriptions(_ profiles: [Profile], automatically: Bool = false) {
+    private func refreshSubscriptions(_ profiles: [Profile], trigger: SubscriptionRefreshTrigger = .manual) {
         guard !profiles.isEmpty else { return }
         let ordered = profiles.filter { $0.id != settings.active } + profiles.filter { $0.id == settings.active }
         notice = ""
@@ -993,11 +998,10 @@ final class AppModel {
             var failures: [String] = []
             for profile in ordered {
                 guard !Task.isCancelled else { return }
-                if automatically {
-                    guard settings.automaticSubscriptionUpdates == true else { break }
+                if trigger != .manual {
                     let now = Date()
                     guard let current = settings.profiles.first(where: { $0.id == profile.id }),
-                          isSubscriptionDue(current, at: now) else { continue }
+                          shouldAutomaticallyRefresh(current, at: now, trigger: trigger) else { continue }
                     subscriptionAttempts[profile.id] = now
                 }
                 do { try await refreshProfile(profile.id) }

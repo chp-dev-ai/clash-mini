@@ -139,9 +139,14 @@ struct Settings: Codable {
     var snifferOptions: SnifferOptions?
     var confirmedProfileDNS: String?
     var showStatusMenu: Bool?
-    var automaticSubscriptionUpdates: Bool?
+    var automaticSubscriptionUpdates: Bool? // Preserve the previously saved switch value.
     var subscriptionUpdateFrequency: SubscriptionUpdateFrequency?
     var useSystemDNSInDirectMode: Bool?
+
+    var updatesSubscriptionsOnLaunch: Bool {
+        get { automaticSubscriptionUpdates == true }
+        set { automaticSubscriptionUpdates = newValue }
+    }
 
     var current: Profile? { profiles.first { $0.id == active } }
     var usesSystemDNS: Bool { mode == "direct" && useSystemDNSInDirectMode == true }

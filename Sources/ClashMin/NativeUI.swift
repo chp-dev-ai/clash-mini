@@ -4457,10 +4457,10 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         systemDNS.target = self
         systemDNS.action = #selector(changeDirectDNS(_:))
         systemDNS.isEnabled = !model.busy
-        let subscriptionUpdates = networkDraftSwitch(T("Enable Subscription Updates"),
-                                                     enabled: model.settings.automaticSubscriptionUpdates == true)
+        let subscriptionUpdates = networkDraftSwitch(T("Update Subscriptions on Launch"),
+                                                     enabled: model.settings.updatesSubscriptionsOnLaunch)
         subscriptionUpdates.target = self
-        subscriptionUpdates.action = #selector(changeSubscriptionUpdates(_:))
+        subscriptionUpdates.action = #selector(changeSubscriptionUpdatesOnLaunch(_:))
         subscriptionUpdates.isEnabled = !model.busy
         let frequency = preferenceMenu(label: T("Subscription Update Frequency"),
                                        selected: model.settings.subscriptionUpdateFrequency.map { String($0.rawValue) } ?? "",
@@ -4472,7 +4472,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
             (String(SubscriptionUpdateFrequency.daily.rawValue), T("Every Day")),
             (String(SubscriptionUpdateFrequency.weekly.rawValue), T("Every Week"))
         ])
-        frequency.isEnabled = !model.busy && subscriptionUpdates.state == .on
+        frequency.isEnabled = !model.busy
         frequency.toolTip = T("Applies to automatic updates. Fixed intervals set per subscription take priority.")
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
@@ -4484,7 +4484,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         ]))
         content.addArrangedSubview(settingsGroup(T("Startup and Updates"), [
             loginItemRow(),
-            settingRow(T("Enable Subscription Updates"), trailing: [subscriptionUpdates]),
+            settingRow(T("Update Subscriptions on Launch"), trailing: [subscriptionUpdates]),
             settingRow(T("Subscription Update Frequency"), trailing: [frequency])
         ]))
         content.addArrangedSubview(settingsGroup(T("Network"), [
@@ -4500,9 +4500,9 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         run { try $0.saveAppPreferences { $0.showStatusMenu = enabled } }
     }
 
-    @objc private func changeSubscriptionUpdates(_ sender: NSSwitch) {
+    @objc private func changeSubscriptionUpdatesOnLaunch(_ sender: NSSwitch) {
         let enabled = sender.state == .on
-        run { try $0.saveAppPreferences { $0.automaticSubscriptionUpdates = enabled } }
+        run { try $0.saveAppPreferences { $0.updatesSubscriptionsOnLaunch = enabled } }
     }
 
     @objc private func changeSubscriptionFrequency(_ sender: NSPopUpButton) {

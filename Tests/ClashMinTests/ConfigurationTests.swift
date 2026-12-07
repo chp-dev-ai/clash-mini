@@ -35,29 +35,45 @@ final class ConfigurationTests: XCTestCase {
     }
 
     @MainActor
-    func testLegacySettingsDoNotScheduleUpdatesUntilEnabled() async throws {
+    func testDisabledLaunchUpdatesStillRefreshDueSubscriptions() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = ConfigurationStore(directory: folder)
         try store.prepare()
         defer { try? FileManager.default.removeItem(at: folder) }
-        var options = SubscriptionOptions()
-        options.automatic = true
         let profile = Profile(name: "Subscription", source: URL(string: "http://127.0.0.1:1/profile"),
-                              yaml: "rules: []", updated: .distantPast, subscriptionOptions: options)
+                              yaml: "rules: []", updated: .distantPast)
         try store.save(Settings(profiles: [profile], subscriptionUpdateFrequency: .hourly))
         let model = try AppModel(folder: folder, executable: URL(fileURLWithPath: "/usr/bin/true"))
         defer { try? model.shutdown() }
 
-        model.refreshDueSubscription()
-        XCTAssertTrue(model.canRefreshSubscriptions, "A saved frequency alone must not start automatic updates.")
-        try model.saveAppPreferences { $0.automaticSubscriptionUpdates = true }
-        XCTAssertEqual(try store.load().automaticSubscriptionUpdates, true)
-        model.refreshDueSubscription()
-        XCTAssertFalse(model.canRefreshSubscriptions, "Enabling updates must allow the due subscription to refresh.")
+        XCTAssertFalse(model.settings.updatesSubscriptionsOnLaunch)
+        model.checkSubscriptionUpdates(onLaunch: true)
+        XCTAssertFalse(model.canRefreshSubscriptions, "A due subscription still refreshes on the normal schedule.")
     }
 
     @MainActor
-    func testManualSubscriptionRefreshWithScheduleDisabled() async throws {
+    func testLaunchUpdatesRefreshBeforeDueWithoutChangingFrequency() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = ConfigurationStore(directory: folder)
+        try store.prepare()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let profile = Profile(name: "Subscription", source: URL(string: "http://127.0.0.1:1/profile"), yaml: "rules: []")
+        try store.save(Settings(profiles: [profile], subscriptionUpdateFrequency: .everySixHours))
+        let model = try AppModel(folder: folder, executable: URL(fileURLWithPath: "/usr/bin/true"))
+        defer { try? model.shutdown() }
+
+        try model.saveAppPreferences { $0.updatesSubscriptionsOnLaunch = true }
+        let saved = try store.load()
+        XCTAssertTrue(saved.updatesSubscriptionsOnLaunch)
+        XCTAssertEqual(saved.subscriptionUpdateFrequency, .everySixHours)
+        model.checkSubscriptionUpdates()
+        XCTAssertTrue(model.canRefreshSubscriptions, "The normal check must respect the saved interval.")
+        model.checkSubscriptionUpdates(onLaunch: true)
+        XCTAssertFalse(model.canRefreshSubscriptions, "The launch check may refresh a subscription before its due time.")
+    }
+
+    @MainActor
+    func testManualSubscriptionRefreshWithLaunchUpdatesDisabled() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = ConfigurationStore(directory: folder)
         try store.prepare()
