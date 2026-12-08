@@ -5,6 +5,67 @@ import XCTest
 @testable import ClashMin
 
 final class ConfigurationTests: XCTestCase {
+    func testOverrideAccessScopeFiltersRuntimeWithoutChangingMergeOrder() throws {
+        let legacy = Override(name: "Shared override", yaml: "rules+: ['MATCH,Shared']", global: true)
+        let system = Override(name: "System override", yaml: "rules+: ['MATCH,System']",
+                              global: true, accessScope: .systemProxy)
+        let tunnel = Override(name: "Tunnel override", yaml: "rules+: ['MATCH,Tunnel']", accessScope: .tun)
+        var settings = Settings()
+        let profile = Profile(name: "Fixture", yaml: "rules: ['MATCH,Original']", overrideIDs: [legacy.id, tunnel.id])
+        settings.profiles = [profile]
+        settings.active = profile.id
+        settings.overrides = [legacy, system, tunnel]
+
+        func rules(tun: Bool, systemProxy: Bool) throws -> [String] {
+            let yaml = try Configuration.runtime(settings, apiPort: 19090, mixedPort: 17890, secret: "fixture",
+                                                 tun: tun, systemProxy: systemProxy)
+            return try XCTUnwrap(Configuration.mapping(yaml)["rules"] as? [String])
+        }
+
+        XCTAssertEqual(try rules(tun: false, systemProxy: false), ["MATCH,Original", "MATCH,Shared"])
+        XCTAssertEqual(try rules(tun: false, systemProxy: true), ["MATCH,Original", "MATCH,Shared", "MATCH,System"])
+        XCTAssertEqual(try rules(tun: true, systemProxy: false), ["MATCH,Original", "MATCH,Shared", "MATCH,Tunnel"])
+        let encoded = try JSONEncoder().encode(settings)
+        let restored = try JSONDecoder().decode(Settings.self, from: encoded)
+        XCTAssertNil(restored.overrides[0].accessScope)
+        XCTAssertEqual(restored.overrides[1].accessScope, .systemProxy)
+        XCTAssertEqual(restored.overrides[2].accessScope, .tun)
+    }
+
+    func testDirectModeRemovesForcedDNSOutboundsFromTheEffectiveConfiguration() throws {
+        var settings = Settings()
+        let profile = Profile(name: "DNS fixture", yaml: """
+            dns:
+              enable: true
+              respect-rules: true
+              nameserver: ["https://1.1.1.1/dns-query#Proxy&h3=true"]
+              nameserver-policy:
+                "+.example.test": ["tls://1.1.1.1#Proxy", "tcp://1.0.0.1"]
+              proxy-server-nameserver-policy:
+                "resolver.test": "tls://1.1.1.1#DIRECT"
+            rules: ["MATCH,DIRECT"]
+            """)
+        settings.profiles = [profile]
+        settings.active = profile.id
+
+        func dns(_ mode: String) throws -> Configuration.Mapping {
+            settings.mode = mode
+            let yaml = try Configuration.runtime(settings, apiPort: 19090, mixedPort: 17890, secret: "fixture", tun: true)
+            return try XCTUnwrap(Configuration.mapping(yaml)["dns"] as? Configuration.Mapping)
+        }
+
+        let effective = try dns("direct")
+        XCTAssertEqual(effective["respect-rules"] as? Bool, false)
+        XCTAssertEqual(effective["nameserver"] as? [String], ["https://1.1.1.1/dns-query#h3=true"])
+        XCTAssertEqual((effective["nameserver-policy"] as? [String: [String]])?["+.example.test"],
+                       ["tls://1.1.1.1", "tcp://1.0.0.1"])
+        XCTAssertEqual((effective["proxy-server-nameserver-policy"] as? [String: String])?["resolver.test"],
+                       "tls://1.1.1.1")
+        let restored = try dns("rule")
+        XCTAssertEqual(restored["respect-rules"] as? Bool, true)
+        XCTAssertEqual(restored["nameserver"] as? [String], ["https://1.1.1.1/dns-query#Proxy&h3=true"])
+    }
+
     func testSubscriptionCapacityUsesBinaryUnits() throws {
         let usage = try XCTUnwrap(SubscriptionUsage("upload=20; download=30; total=214748364800"))
         XCTAssertEqual(usage.total, 214_748_364_800)
@@ -511,5 +572,23 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertFalse(LogLevelFilter.info.includes("debug"))
         XCTAssertTrue(LogLevelFilter.warning.includes("warn"))
         XCTAssertFalse(LogLevelFilter.error.includes("warn"))
+    }
+
+    @MainActor
+    func testTUNGlobalDefaultFollowsThePrimaryGroupWithoutOverridingExplicitSelections() throws {
+        let primary = "🚀 节点选择"
+        let groups = ["Regional", primary]
+        let members = ["DIRECT", "Regional", primary]
+        func selection(now: String = "DIRECT", from groups: [String],
+                       explicit: String? = nil) throws -> String? {
+            let global = try XCTUnwrap(ProxyGroupSummary(["all": members, "type": "Selector", "now": now]))
+            return AppModel.defaultTUNGlobalSelection(groups: groups, global: global, explicitSelection: explicit)
+        }
+        XCTAssertEqual(try selection(from: groups), primary)
+        XCTAssertEqual(try selection(from: groups, explicit: "Removed node"), primary)
+        XCTAssertNil(try selection(from: groups, explicit: "DIRECT"))
+        XCTAssertNil(try selection(now: "Regional", from: groups))
+        XCTAssertNil(try selection(from: groups + ["GLOBAL"]))
+        XCTAssertNil(try selection(from: ["Regional"]))
     }
 }

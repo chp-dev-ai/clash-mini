@@ -584,3 +584,9 @@
 "macOS could not authorize the network session." = "macOS could not authorize the network session.";
 "Enable TUN" = "Enable TUN";
 "System Proxy and TUN share one authorization per run of Clash Mini." = "System Proxy and TUN share one authorization per run of Clash Mini.";
+"Toggle Mini Mode" = "Toggle Mini Mode";
+"Mini Mode" = "Mini Mode";
+"Enter Mini Mode" = "Enter Mini Mode";
+"Exit Mini Mode" = "Exit Mini Mode";
+"Apply With" = "Apply With";
+"All" = "All";

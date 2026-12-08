@@ -138,6 +138,7 @@ final class AppModel {
         }
     }
     private var configuredGroups: [String] = []
+    private var sessionGlobalSelections: [UUID?: String] = [:]
     private var groupTestSettings: [String: (url: String?, providers: [String])] = [:]
     private var runtimeStoresSelected: Bool?
     private(set) var tun = false
@@ -188,6 +189,7 @@ final class AppModel {
     private var subscriptionRefreshError: String?
     private var subscriptionAttempts: [UUID: Date] = [:]
     private var visiblePage: Page?
+    private var miniWindowVisible = false
     private var loaded = Set<Page>()
     private var pageGeneration = 0
     private var refreshGeneration = 0
@@ -255,7 +257,8 @@ final class AppModel {
         var draft = settings
         draft.useSystemDNSInDirectMode = false
         guard let yaml = try? Configuration.runtime(draft, apiPort: core.apiPort, mixedPort: core.mixedPort,
-                                                     secret: core.secret, tun: tun) else { return runtimeOptions }
+                                                     secret: core.secret, tun: tun,
+                                                     systemProxy: proxyEnabled) else { return runtimeOptions }
         return (try? Configuration.mapping(yaml)) ?? runtimeOptions
     }
     var kernelOptions: KernelOptions {
@@ -290,8 +293,8 @@ final class AppModel {
     }
     var kernelProxyPort: Int { (settings.kernelOptions ?? KernelOptions()).proxyPort(defaultMixed: core.mixedPort) }
     var proxyEnabled: Bool { kernelProxyPort > 0 && systemProxy.isEnabled(port: kernelProxyPort, options: proxyOptions) }
-    var canToggleSystemProxy: Bool { !busy && (systemProxy.hasChanges || proxyEnabled || (!tun && kernelProxyPort > 0)) }
-    var canToggleTUN: Bool { !busy && (tun || (!proxyEnabled && !systemProxy.hasChanges)) }
+    var canToggleSystemProxy: Bool { !busy && (systemProxy.hasChanges || proxyEnabled || (running && kernelProxyPort > 0)) }
+    var canToggleTUN: Bool { !busy }
     var canChangeProxyMode: Bool { !busy || changingRouting || applyingSubscriptionRefresh }
     var canSelectProxyNodes: Bool { (running || applyingSubscriptionRefresh) && canChangeProxyMode }
     var canTestProxyNodes: Bool {
@@ -321,10 +324,11 @@ final class AppModel {
 
     var currentProxyPath: [String] {
         let names = proxyGroupNames
-        let primary = names.first { $0 == "节点选择" }
-            ?? names.first { $0.trimmingCharacters(in: CharacterSet.alphanumerics.inverted) == "节点选择" }
-            ?? names.first { proxyGroups[$0]?.type == "Selector" }
-            ?? names.first
+        let primary = if settings.mode == "global", proxyGroups["GLOBAL"] != nil {
+            "GLOBAL"
+        } else {
+            Self.nodeSelectionGroup(in: names) ?? names.first { proxyGroups[$0]?.type == "Selector" } ?? names.first
+        }
         guard let primary else { return [] }
         var path = [primary]
         var visited: Set<String> = [primary]
@@ -335,6 +339,18 @@ final class AppModel {
             name = selected
         }
         return path
+    }
+
+    private static func nodeSelectionGroup(in names: [String]) -> String? {
+        names.first { $0 == "节点选择" }
+            ?? names.first { $0.trimmingCharacters(in: CharacterSet.alphanumerics.inverted) == "节点选择" }
+    }
+
+    static func defaultTUNGlobalSelection(groups: [String], global: ProxyGroupSummary,
+                                          explicitSelection: String?) -> String? {
+        guard !groups.contains("GLOBAL"), global.type == "Selector", global.selected == "DIRECT",
+              explicitSelection.map({ !global.members.contains($0) }) ?? true else { return nil }
+        return nodeSelectionGroup(in: groups.filter { global.members.contains($0) })
     }
 
     func proxyNodeDetails(_ node: String, in group: String) -> ProxyNodeDetails {
@@ -409,7 +425,7 @@ final class AppModel {
                          validatedRuntime: nil)
     }
 
-    private func commit(_ draft: Settings, tun nextTun: Bool? = nil, persist: Bool = true,
+    private func commit(_ draft: Settings, tun nextTun: Bool? = nil, systemProxy nextSystemProxy: Bool? = nil, persist: Bool = true,
                         togglingTUN: Bool = false, validatedRuntime: String?) async throws {
         var proposed = draft
         let autoDisabledDNS = proposed.dns && Configuration.requiresDNSProtection(proposed)
@@ -426,11 +442,12 @@ final class AppModel {
         let controller = core.controller(for: proposed.kernelOptions)
         let ports = try (proposed.kernelOptions ?? KernelOptions()).listeners(defaultMixed: core.mixedPort,
                                                                              apiPort: controller.port)
-        let previousSelections = validatedRuntime.map { _ in
-            proxyGroups.filter { $0.value.type == "Selector" }.compactMapValues(\.selected)
-        }
+        let keepsSelections = validatedRuntime != nil || nextSystemProxy != nil || togglingTUN
+        let previousSelections = keepsSelections
+            ? proxyGroups.filter { $0.value.type == "Selector" }.compactMapValues(\.selected) : nil
         let configuredRuntime = try validatedRuntime ?? Configuration.runtime(
-            proposed, apiPort: controller.port, mixedPort: core.mixedPort, secret: controller.secret, tun: targetTun
+            proposed, apiPort: controller.port, mixedPort: core.mixedPort, secret: controller.secret, tun: targetTun,
+            systemProxy: nextSystemProxy ?? proxyEnabled
         )
         let yaml = try Configuration.applyingPhysicalDNS(to: configuredRuntime) { NetworkDetails.physicalDNSUpstreams() }
         let candidate = file(named: "candidate-\(UUID().uuidString).yaml")
@@ -438,14 +455,15 @@ final class AppModel {
         let oldRuntime = appliedRuntime
         try Data(yaml.utf8).write(to: candidate, options: [.atomic])
         defer { try? FileManager.default.removeItem(at: candidate) }
-        if !togglingTUN && (validatedRuntime == nil || configuredRuntime != yaml) {
-            try await core.validate(candidate)
-        }
         let wasRunning = running
         let wasPrivileged = core.privileged
         let needsPrivileges = (targetTun || wasPrivileged) && geteuid() != 0
         let oldMap = (try? Configuration.mapping(oldRuntime)) ?? [:]
         let newMap = try Configuration.mapping(yaml)
+        let onlyTUNChanged = togglingTUN && Configuration.differOnlyInTUNEnable(oldMap, newMap)
+        if !onlyTUNChanged && (validatedRuntime == nil || configuredRuntime != yaml) {
+            try await core.validate(candidate)
+        }
         let oldGeoAuto = oldMap["geo-auto-update"] as? Bool ?? false
         let newGeoAuto = newMap["geo-auto-update"] as? Bool ?? false
         // Mihomo registers the GeoData updater at process startup.
@@ -453,7 +471,7 @@ final class AppModel {
             oldMap["geo-update-interval"] as? Int != newMap["geo-update-interval"] as? Int)
         let replaceProcess = !wasRunning || wasPrivileged != needsPrivileges
             || previousController != controller || geoScheduleChanged
-        let hotPatch = togglingTUN && !replaceProcess && Configuration.differOnlyInTUNEnable(oldMap, newMap)
+        let hotPatch = onlyTUNChanged && !replaceProcess
         let elevatedSession = replaceProcess && needsPrivileges
             ? try await core.prepareTUN(candidate) : nil
         if !hotPatch { cancelProxyTest() }
@@ -471,6 +489,7 @@ final class AppModel {
                 update?(.state)
             }
         }
+        var defaultGlobalSelection: String?
         do {
             if replaceProcess {
                 core.controller = controller
@@ -498,9 +517,29 @@ final class AppModel {
             guard (effective["mode"] as? String)?.lowercased() == proposed.mode else {
                 throw AppError(T("Mihomo did not apply the requested proxy mode."))
             }
+            if targetTun, proposed.mode == "global" {
+                let groups = (newMap["proxy-groups"] as? [Configuration.Mapping])?.compactMap { $0["name"] as? String } ?? []
+                if Self.nodeSelectionGroup(in: groups) != nil, !groups.contains("GLOBAL"),
+                   let global = ProxyGroupSummary(try await core.get("/proxies/GLOBAL")) {
+                    let profile = newMap["profile"] as? Configuration.Mapping
+                    let saved = profile?["store-selected"] as? Bool == false
+                        ? nil : proposed.selectedNodes[selectionKey("GLOBAL", for: proposed)]
+                    let explicit = sessionGlobalSelections[proposed.active] ?? saved
+                    if let selection = Self.defaultTUNGlobalSelection(groups: groups, global: global, explicitSelection: explicit) {
+                        defaultGlobalSelection = selection
+                        try await core.get("/proxies/GLOBAL", method: "PUT", body: ["name": selection])
+                        guard try await core.get("/proxies/GLOBAL")["now"] as? String == selection else {
+                            throw AppError(T("Mihomo did not apply the requested proxy mode."))
+                        }
+                    }
+                }
+            }
             try Data(yaml.utf8).write(to: active, options: [.atomic])
             if persist || autoDisabledDNS { try store.save(proposed) }
         } catch {
+            if defaultGlobalSelection != nil {
+                _ = try? await core.get("/proxies/GLOBAL", method: "PUT", body: ["name": "DIRECT"])
+            }
             if replaceProcess {
                 coreReady = false
                 try? await core.stop()
@@ -544,7 +583,10 @@ final class AppModel {
         settings = proposed
         if autoDisabledDNS { addLog("warning", T("DNS Override was turned off to preserve the profile DNS policy.")) }
         tun = targetTun
-        if hotPatch { return }
+        if hotPatch {
+            if let defaultGlobalSelection { proxyGroups["GLOBAL"]?.selected = defaultGlobalSelection }
+            return
+        }
         discardPageData()
         loaded.removeAll()
         refreshGeneration += 1
@@ -552,7 +594,9 @@ final class AppModel {
         if replaceProcess { startStreams() }
         async let refreshedRules: Void = refresh(.rules, force: true)
         await refresh(.proxies, force: true)
-        await restoreSelections(keeping: previousSelections)
+        var selectionsToKeep = previousSelections
+        if let defaultGlobalSelection { selectionsToKeep?["GLOBAL"] = defaultGlobalSelection }
+        await restoreSelections(keeping: selectionsToKeep)
         await refreshedRules
     }
 
@@ -634,24 +678,62 @@ final class AppModel {
     }
 
     func setMode(_ value: String) async throws {
+        let enteringDirect = value == "direct" && settings.mode != value
         var new = settings
         new.mode = value
         try await commit(new)
+        if enteringDirect {
+            let active = try await core.get("/connections")["connections"] as? [[String: Any]] ?? []
+            let proxied = active.compactMap { connection -> String? in
+                guard let outbound = (connection["chains"] as? [String])?.first, outbound != "DIRECT" else {
+                    return nil
+                }
+                return connection["id"] as? String
+            }
+            if !proxied.isEmpty { try await disconnect(proxied) }
+        }
     }
 
     func setSystemProxy() async throws {
         if proxyEnabled || systemProxy.hasChanges {
+            let wasEnabled = proxyEnabled
             try systemProxy.restore()
+            do { try await configureSystemProxyOverrides(false) }
+            catch {
+                if wasEnabled {
+                    do { try await applySystemProxy(proxyOptions) }
+                    catch let rollback { throw AppError(error.localizedDescription + "\n" + rollback.localizedDescription) }
+                }
+                throw error
+            }
             return
         }
-        guard !tun else { throw AppError(T("Turn off TUN before enabling System Proxy.")) }
         guard running else { throw AppError(T("Start Mihomo first.")) }
+        guard kernelProxyPort > 0 else { throw AppError(T("Enable a mixed or HTTP port to use System Proxy.")) }
+        let previous = settings
+        let wasUsingTUN = tun
+        if geteuid() != 0 { _ = try await core.authorizeNetwork() }
         do {
+            try await configureSystemProxyOverrides(true)
             try await applySystemProxy(proxyOptions)
+            if wasUsingTUN { try clearTUNRestorePreference() }
         } catch {
-            try systemProxy.restore()
+            do {
+                try systemProxy.restore()
+                if wasUsingTUN, !tun { try await commit(previous, tun: true, togglingTUN: true) }
+                else if !wasUsingTUN { try await configureSystemProxyOverrides(false) }
+            } catch let rollback {
+                throw AppError(error.localizedDescription + "\n" + rollback.localizedDescription)
+            }
             throw error
         }
+    }
+
+    private func configureSystemProxyOverrides(_ enabled: Bool) async throws {
+        let systemOverrides = settings.effectiveOverrides(tun: false, systemProxy: true)
+        guard tun || (running && systemOverrides.contains { $0.accessScope == .systemProxy }) else { return }
+        try await commit(settings, tun: false, systemProxy: enabled, persist: false,
+                         togglingTUN: tun, validatedRuntime: nil)
     }
 
     private func applySystemProxy(_ options: SystemProxyOptions) async throws {
@@ -686,6 +768,7 @@ final class AppModel {
                 try await applySystemProxy(options)
             } else if systemProxy.hasChanges {
                 try systemProxy.restore()
+                try await configureSystemProxyOverrides(false)
             }
             try store.save(next)
             settings = next
@@ -702,9 +785,26 @@ final class AppModel {
         let enabled = !tun
         var next = settings
         next.restoreTUNOnLaunch = enabled
+        let wasUsingSystemProxy = enabled && proxyEnabled
+        if enabled, systemProxy.hasChanges || wasUsingSystemProxy, geteuid() != 0 {
+            _ = try await core.authorizeNetwork()
+        }
         do {
+            if enabled, systemProxy.hasChanges || wasUsingSystemProxy {
+                try systemProxy.restore()
+                for _ in 0..<12 where proxyEnabled {
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                }
+            }
             try await commit(next, tun: enabled, togglingTUN: true)
         } catch {
+            if wasUsingSystemProxy, !tun, running, !proxyEnabled {
+                do {
+                    try await configureSystemProxyOverrides(true)
+                    try await applySystemProxy(proxyOptions)
+                }
+                catch let rollback { throw AppError(error.localizedDescription + "\n" + rollback.localizedDescription) }
+            }
             guard !enabled, !tun, !core.tunStillStopping else { throw error }
             try clearTUNRestorePreference()
             addLog(running ? "warning" : "error", error.localizedDescription)
@@ -830,7 +930,8 @@ final class AppModel {
             if isActive && checking.dns && Configuration.requiresDNSProtection(checking) { checking.dns = false }
             let controller = core.controller(for: checking.kernelOptions)
             let yaml = try Configuration.runtime(checking, apiPort: controller.port, mixedPort: core.mixedPort,
-                                                 secret: controller.secret, tun: isActive && tun)
+                                                 secret: controller.secret, tun: isActive && tun,
+                                                 systemProxy: isActive && proxyEnabled)
             if yaml != validation?.runtime {
                 do {
                     try await validateProfileRuntime(yaml)
@@ -1119,6 +1220,7 @@ final class AppModel {
             settings = next
         }
         proxySelectionRevision += 1
+        if group == "GLOBAL" { sessionGlobalSelections[settings.active] = node }
         proxyGroups[group]?.selected = node
     }
 
@@ -1194,7 +1296,9 @@ final class AppModel {
         testingProxyNodes.removeAll()
     }
 
-    private func selectionKey(_ group: String) -> String { (settings.active?.uuidString ?? "-") + "/" + group }
+    private func selectionKey(_ group: String, for settings: Settings? = nil) -> String {
+        ((settings ?? self.settings).active?.uuidString ?? "-") + "/" + group
+    }
 
     private func restoreSelections(keeping current: [String: String]? = nil) async {
         let persistSelections = storesProxySelections
@@ -1232,8 +1336,9 @@ final class AppModel {
         }
     }
 
-    func show(_ page: Page?) {
+    func show(_ page: Page?, mini: Bool = false) {
         visiblePage = page
+        miniWindowVisible = mini
         if page == nil {
             windowMinimized = false
             discardPageData()
@@ -1438,7 +1543,7 @@ final class AppModel {
 
     private func refreshTelemetry() {
         guard logStream != nil, running else { return }
-        let showsWindow = visiblePage != nil && !windowMinimized
+        let showsWindow = (visiblePage != nil || miniWindowVisible) && !windowMinimized
         if showsWindow || statusMenuOpen || usage.recording {
             if trafficStream == nil {
                 trafficStream = maintainStream("/traffic") { model, message in

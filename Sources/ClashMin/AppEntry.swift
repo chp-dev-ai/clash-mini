@@ -188,6 +188,8 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         menu.addItem(editItem)
         let windowItem = NSMenuItem(title: T("Window"), action: nil, keyEquivalent: "")
         let windowMenu = NSMenu(title: T("Window"))
+        let miniMode = windowMenu.addItem(withTitle: T("Toggle Mini Mode"), action: #selector(toggleMiniMode), keyEquivalent: "M")
+        miniMode.target = self
         windowMenu.addItem(withTitle: T("Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowItem.submenu = windowMenu
         menu.addItem(windowItem)
@@ -214,6 +216,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         statusMenu.autoenablesItems = false
         item.button?.target = self
         item.button?.action = #selector(openStatusMenu(_:))
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem = item
         updateStatusDisplay(refreshIcon: true)
     }
@@ -373,17 +376,31 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     private func makeStatusIcon(_ indicator: StatusIndicator) -> NSImage {
         let icon = statusIcon ?? NSImage(systemSymbolName: "network", accessibilityDescription: nil)
         let color: NSColor = switch indicator {
-        case .stopped: .systemGray
+        case .stopped, .idle: .systemGray
         case .starting: .systemOrange
-        case .idle: .systemBlue
-        case .proxy, .tun: .systemGreen
+        case .proxy: .systemGreen
+        case .tun: .systemPurple
         }
         return NSImage(size: NSSize(width: 21, height: 21), flipped: false) { _ in
             icon?.draw(in: NSRect(x: 0, y: 0, width: 20, height: 20))
-            NSColor.white.setFill()
-            NSBezierPath(ovalIn: NSRect(x: 13, y: 1, width: 8, height: 8)).fill()
-            color.setFill()
-            NSBezierPath(ovalIn: NSRect(x: 14, y: 2, width: 6, height: 6)).fill()
+            if indicator == .tun {
+                let badge = NSBezierPath()
+                badge.move(to: NSPoint(x: 17, y: 1.5))
+                badge.line(to: NSPoint(x: 20.5, y: 5))
+                badge.line(to: NSPoint(x: 17, y: 8.5))
+                badge.line(to: NSPoint(x: 13.5, y: 5))
+                badge.close()
+                color.setFill()
+                badge.fill()
+                NSColor.white.setStroke()
+                badge.lineWidth = 1
+                badge.stroke()
+            } else {
+                NSColor.white.setFill()
+                NSBezierPath(ovalIn: NSRect(x: 13, y: 1, width: 8, height: 8)).fill()
+                color.setFill()
+                NSBezierPath(ovalIn: NSRect(x: 14, y: 2, width: 6, height: 6)).fill()
+            }
             return true
         }
     }
@@ -437,6 +454,12 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         runStatusAction { try await $0.setSystemProxy() }
     }
 
+    @objc private func toggleMiniMode() {
+        showMainWindow()
+        guard let controller else { return }
+        controller.setMiniMode(!controller.miniMode)
+    }
+
     @objc private func toggleTUN() {
         runStatusAction { try await $0.setTUN() }
     }
@@ -452,6 +475,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             do { try await action(model) }
             catch {
                 self?.showMainWindow()
+                self?.controller?.setMiniMode(false, remember: false)
                 throw error
             }
         }

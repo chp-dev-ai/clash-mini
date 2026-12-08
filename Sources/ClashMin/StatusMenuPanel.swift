@@ -4,12 +4,17 @@ import AppKit
 final class StatusMenuPanel: NSPanel {
     private let anchor: NSPoint
     private let screenFrame: NSRect
+    private weak var anchorView: NSView?
     private var menuPath: [NSMenu]
     private var didDismiss: (() -> Void)?
     private var outsideClickMonitor: Any?
+    private var localClickMonitor: Any?
+    private var optionButtons: [ActionButton] = []
 
-    init(menu: NSMenu, anchor: NSPoint, screen: NSScreen, didDismiss: @escaping () -> Void) {
+    init(menu: NSMenu, anchor: NSPoint, screen: NSScreen, anchorView: NSView? = nil,
+         didDismiss: @escaping () -> Void) {
         self.anchor = anchor
+        self.anchorView = anchorView
         screenFrame = screen.visibleFrame
         menuPath = [menu]
         self.didDismiss = didDismiss
@@ -29,10 +34,22 @@ final class StatusMenuPanel: NSPanel {
 
     func present() {
         render()
+        if let window = anchorView?.window { window.addChildWindow(self, ordered: .above) }
         orderFrontRegardless()
         makeKey()
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
+        let mouseDown: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseDown) {
             [weak self] _ in self?.dismiss()
+        }
+        if anchorView != nil {
+            localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseDown) { [weak self] event in
+                guard let self, event.window !== self else { return event }
+                let clickedAnchor = anchorView.map {
+                    event.window === $0.window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
+                } ?? false
+                dismiss()
+                return clickedAnchor ? nil : event
+            }
         }
     }
 
@@ -43,6 +60,11 @@ final class StatusMenuPanel: NSPanel {
             NSEvent.removeMonitor(outsideClickMonitor)
             self.outsideClickMonitor = nil
         }
+        if let localClickMonitor {
+            NSEvent.removeMonitor(localClickMonitor)
+            self.localClickMonitor = nil
+        }
+        parent?.removeChildWindow(self)
         orderOut(nil)
         didDismiss()
     }
@@ -54,8 +76,35 @@ final class StatusMenuPanel: NSPanel {
 
     override func cancelOperation(_ sender: Any?) { dismiss() }
 
+    override func keyDown(with event: NSEvent) {
+        guard anchorView != nil, !optionButtons.isEmpty else {
+            super.keyDown(with: event)
+            return
+        }
+        let focused = optionButtons.firstIndex { $0 === firstResponder }
+        switch event.charactersIgnoringModifiers {
+        case String(UnicodeScalar(NSUpArrowFunctionKey)!):
+            focusOption(at: max(0, (focused ?? optionButtons.count) - 1))
+        case String(UnicodeScalar(NSDownArrowFunctionKey)!):
+            focusOption(at: min(optionButtons.count - 1, (focused ?? -1) + 1))
+        case "\r", "\u{3}":
+            if let focused { optionButtons[focused].performClick(nil) }
+        default:
+            super.keyDown(with: event)
+        }
+    }
+
+    private func focusOption(at index: Int) {
+        let option = optionButtons[index]
+        makeFirstResponder(option)
+        option.scrollToVisible(option.bounds)
+    }
+
     private func render() {
         guard let menu = menuPath.last else { return }
+        optionButtons.removeAll()
+        var selectedOption: Int?
+        var preferredWidth = max(216, anchorView?.bounds.width ?? 0)
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -93,6 +142,13 @@ final class StatusMenuPanel: NSPanel {
                     : NSImage(size: NSSize(width: 12, height: 12))
                 button.imagePosition = .imageLeading
                 append(button, height: 27, to: stack)
+                if anchorView != nil {
+                    preferredWidth = max(preferredWidth, button.intrinsicContentSize.width + 12)
+                    if button.isEnabled {
+                        if item.state == .on { selectedOption = optionButtons.count }
+                        optionButtons.append(button)
+                    }
+                }
             }
         }
 
@@ -121,17 +177,22 @@ final class StatusMenuPanel: NSPanel {
             scroll.topAnchor.constraint(equalTo: surface.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: surface.bottomAnchor)
         ])
-        let width = min(216, screenFrame.width)
+        let width = min(preferredWidth, screenFrame.width)
         let top = min(anchor.y, screenFrame.maxY)
-        let availableHeight = max(1, top - screenFrame.minY)
         let desiredHeight = stack.fittingSize.height
+        let above = top + (anchorView?.bounds.height ?? 0)
+        let roomBelow = max(1, top - screenFrame.minY)
+        let roomAbove = screenFrame.maxY - above
+        let opensAbove = anchorView != nil && desiredHeight > roomBelow && roomAbove > roomBelow
+        let availableHeight = opensAbove ? roomAbove : roomBelow
         let height = min(availableHeight, desiredHeight)
         let x = min(max(anchor.x, screenFrame.minX), screenFrame.maxX - width)
         scroll.hasVerticalScroller = desiredHeight > height
         contentView = surface
-        setFrame(NSRect(x: x, y: top - height, width: width, height: height), display: true)
+        setFrame(NSRect(x: x, y: opensAbove ? above : top - height, width: width, height: height), display: true)
         surface.layoutSubtreeIfNeeded()
         scroll.alignDocument()
+        if let index = selectedOption ?? optionButtons.indices.first { focusOption(at: index) }
     }
 
     private func append(_ view: NSView, height: CGFloat, to stack: NSStackView) {
@@ -156,8 +217,9 @@ final class StatusMenuPanel: NSPanel {
             menuPath.append(submenu)
             render()
         } else if let action = item.action {
+            let target = item.target
             dismiss()
-            NSApp.sendAction(action, to: item.target, from: item)
+            NSApp.sendAction(action, to: target, from: item)
         }
     }
 }

@@ -115,11 +115,24 @@ enum SubscriptionUpdateFrequency: Int, Codable, CaseIterable {
     case weekly = 10080
 }
 
+enum OverrideAccessScope: String, Codable, CaseIterable {
+    case both, systemProxy, tun
+
+    var title: String {
+        switch self {
+        case .both: return T("All")
+        case .systemProxy: return T("System Proxy")
+        case .tun: return T("TUN")
+        }
+    }
+}
+
 struct Override: Codable, Identifiable {
     var id = UUID()
     var name: String
     var yaml: String
     var global = false
+    var accessScope: OverrideAccessScope?
 }
 
 struct Settings: Codable {
@@ -149,6 +162,19 @@ struct Settings: Codable {
     }
 
     var current: Profile? { profiles.first { $0.id == active } }
+    func effectiveOverrides(tun: Bool, systemProxy: Bool) -> [Override] {
+        guard let profile = current else { return [] }
+        let order = overrides.filter(\.global).map(\.id) + profile.overrideIDs
+        var seen = Set<UUID>()
+        return order.compactMap { id in
+            guard seen.insert(id).inserted, let item = overrides.first(where: { $0.id == id }) else { return nil }
+            switch item.accessScope ?? .both {
+            case .both: return item
+            case .systemProxy: return systemProxy && !tun ? item : nil
+            case .tun: return tun ? item : nil
+            }
+        }
+    }
     var usesSystemDNS: Bool { mode == "direct" && useSystemDNSInDirectMode == true }
     var tunnelSetsSystemDNS: Bool { !usesSystemDNS && tunnelOptions?.configuresSystemDNS == true }
 
@@ -231,17 +257,13 @@ enum Configuration {
         return result
     }
 
-    static func runtime(_ settings: Settings, apiPort: Int, mixedPort: Int, secret: String, tun: Bool) throws -> String {
+    static func runtime(_ settings: Settings, apiPort: Int, mixedPort: Int, secret: String,
+                        tun: Bool, systemProxy: Bool = false) throws -> String {
         var map: Mapping = ["rules": ["MATCH,DIRECT"]]
         if let profile = settings.current {
             map = try mapping(profile.yaml)
-            var order = settings.overrides.filter(\.global).map(\.id)
-            order.append(contentsOf: profile.overrideIDs)
-            var seen = Set<UUID>()
-            for id in order where seen.insert(id).inserted {
-                if let item = settings.overrides.first(where: { $0.id == id }) {
-                    map = try merge(map, mapping(item.yaml))
-                }
+            for item in settings.effectiveOverrides(tun: tun, systemProxy: systemProxy) {
+                map = try merge(map, mapping(item.yaml))
             }
             if let rules = profile.ruleYAML { map["rules"] = try ruleList(rules) }
             if let tunnels = profile.tunnels {
@@ -291,6 +313,8 @@ enum Configuration {
             map["dns"] = merge(map["dns"] as? Mapping ?? [:], ["enable": false])
             tunConfig["dns-mode"] = TunnelOptions.DNSMode.disabled.rawValue
             tunConfig["dns-hijack"] = [String]()
+        } else if settings.mode == "direct", let dns = map["dns"] as? Mapping {
+            map["dns"] = directDNSConfiguration(dns)
         }
         tunConfig["enable"] = tun
         map["tun"] = tunConfig
@@ -315,6 +339,32 @@ enum Configuration {
         kernel.applyBehavior(to: &map)
         map["mode"] = settings.mode
         return try Yams.dump(object: map, allowUnicode: true, sortKeys: true)
+    }
+
+    private static func directDNSConfiguration(_ inherited: Mapping) -> Mapping {
+        func directServer(_ value: String) -> String {
+            let parts = value.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return value }
+            // Mihomo treats bare fragment components as a forced outbound.
+            let options = parts[1].split(separator: "&").filter { $0.contains("=") }
+            return options.isEmpty ? String(parts[0]) : parts[0] + "#" + options.joined(separator: "&")
+        }
+
+        func directServers(_ value: Any) -> Any {
+            if let list = value as? [String] { return list.map(directServer) }
+            if let server = value as? String { return directServer(server) }
+            return value
+        }
+
+        var dns = inherited
+        dns["respect-rules"] = false
+        for key in ["default-nameserver", "nameserver", "fallback", "direct-nameserver", "proxy-server-nameserver"] {
+            if let servers = dns[key] { dns[key] = directServers(servers) }
+        }
+        for key in ["nameserver-policy", "proxy-server-nameserver-policy"] {
+            if let policies = dns[key] as? Mapping { dns[key] = policies.mapValues(directServers) }
+        }
+        return dns
     }
 
     static func applyingPhysicalDNS(to yaml: String, upstreams: () -> [String]) throws -> String {

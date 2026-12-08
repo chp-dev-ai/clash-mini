@@ -584,3 +584,9 @@
 "macOS could not authorize the network session." = "macOS 未能授权本次网络会话。";
 "Enable TUN" = "启用虚拟网卡";
 "System Proxy and TUN share one authorization per run of Clash Mini." = "Clash Mini 每次运行期间，系统代理和虚拟网卡共用一次授权。";
+"Toggle Mini Mode" = "切换 Mini 模式";
+"Mini Mode" = "Mini 模式";
+"Enter Mini Mode" = "进入 Mini 模式";
+"Exit Mini Mode" = "退出 Mini 模式";
+"Apply With" = "适用接入方式";
+"All" = "全部";

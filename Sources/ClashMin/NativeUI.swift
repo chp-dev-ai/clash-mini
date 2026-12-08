@@ -432,6 +432,8 @@ class ActionButton: NSButton {
 
 @MainActor
 private final class SelectionButton: NSPopUpButton {
+    private var optionsPanel: StatusMenuPanel?
+
     init(label: String) {
         super.init(frame: .zero, pullsDown: false)
         controlSize = .regular
@@ -452,8 +454,74 @@ private final class SelectionButton: NSPopUpButton {
     override var focusRingMaskBounds: NSRect { bounds }
     override func drawFocusRingMask() { TextButtonStyle.outline(in: bounds).fill() }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { optionsPanel?.dismiss() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        performClick(self)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.charactersIgnoringModifiers {
+        case " ", "\r", "\u{3}", String(UnicodeScalar(NSUpArrowFunctionKey)!), String(UnicodeScalar(NSDownArrowFunctionKey)!):
+            performClick(self)
+        default:
+            super.keyDown(with: event)
+        }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled, window != nil else { return false }
+        performClick(self)
+        return true
+    }
+
+    override func performClick(_ sender: Any?) {
+        guard isEnabled, let window, let screen = window.screen, !itemArray.isEmpty else { return }
+        if let optionsPanel {
+            optionsPanel.dismiss()
+            return
+        }
+        let options = NSMenu()
+        options.autoenablesItems = false
+        for item in itemArray where !item.isHidden {
+            if item.isSeparatorItem {
+                options.addItem(.separator())
+                continue
+            }
+            let option = NSMenuItem(title: item.title, action: #selector(chooseOption(_:)), keyEquivalent: "")
+            option.target = self
+            option.representedObject = item
+            option.isEnabled = item.isEnabled
+            option.state = item === selectedItem ? .on : .off
+            options.addItem(option)
+        }
+        guard options.numberOfItems > 0 else { return }
+        window.makeFirstResponder(self)
+        let below = NSPoint(x: bounds.minX, y: isFlipped ? bounds.maxY : bounds.minY)
+        let anchor = window.convertPoint(toScreen: convert(below, to: nil))
+        let panel = StatusMenuPanel(menu: options, anchor: anchor, screen: screen, anchorView: self) { [weak self] in
+            self?.optionsPanel = nil
+            self?.setAccessibilityExpanded(false)
+            self?.needsDisplay = true
+        }
+        optionsPanel = panel
+        setAccessibilityExpanded(true)
+        needsDisplay = true
+        panel.present()
+    }
+
+    @objc private func chooseOption(_ option: NSMenuItem) {
+        guard let item = option.representedObject as? NSMenuItem else { return }
+        select(item)
+        needsDisplay = true
+        if let action { sendAction(action, to: target) }
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        TextButtonStyle.drawBezel(in: bounds, enabled: isEnabled, pressed: isHighlighted)
+        TextButtonStyle.drawBezel(in: bounds, enabled: isEnabled, pressed: isHighlighted || optionsPanel != nil)
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         let title = NSAttributedString(string: titleOfSelectedItem ?? "", attributes: [
@@ -2152,6 +2220,8 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     struct State {
         fileprivate var page: Page = .proxies
         fileprivate var frame: NSRect?
+        fileprivate var miniFrame: NSRect?
+        fileprivate var miniMode: Bool?
         fileprivate var filters: [Page: String] = [:]
         fileprivate var scrollPositions: [Page: NSPoint] = [:]
         fileprivate var sidebarGroups = Set<SidebarGroup>()
@@ -2170,11 +2240,16 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     private weak var brandLabel: NSTextField?
     private weak var sidebarColumn: NSView?
     private weak var sidebarDivider: NSView?
+    private weak var exitMiniButton: ActionButton?
+    private weak var detailColumn: NSView?
+    private var detailTrailing: NSLayoutConstraint?
+    private var compactDetailWidth: NSLayoutConstraint?
     private weak var sidebarHeaderDivider: NSView?
     private weak var titlebarHeight: NSLayoutConstraint?
     private weak var headerDivider: NSView?
     private weak var languageMenu: NSPopUpButton?
     private weak var backgroundMenu: NSPopUpButton?
+    private var displayedLoginItemStatus: SMAppService.Status?
     private var wasDark = false
     private let headerActions = NSStackView()
     private let secondaryToolbar = NSStackView()
@@ -2193,16 +2268,21 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     private var memoryText = "—"
     private let contentScroll = ListScrollView()
     private let sidebarScroll = ListScrollView()
+    private static let fullWindowMinimum = NSSize(width: 770, height: 570)
     private static let sidebarWidth: CGFloat = 220
+    private static let miniModePreference = "miniWindowMode"
     private static let sidebarInset: CGFloat = 8
     private static let sidebarProfileInset: CGFloat = 3
     private static let preferredTitlebarHeight: CGFloat = 48
+    private var fullFrame: NSRect?
+    private var fullMaxSize: NSSize?
+    private var miniFrame: NSRect?
+    private var enterMiniAfterFullScreen = false
+    private(set) var miniMode = false
     private var sidebarButtons: [Page: ActionButton] = [:]
     private var sidebarCards: [Page: CardSurface] = [:]
     private weak var sidebarUploadRate: NSTextField?
     private weak var sidebarDownloadRate: NSTextField?
-    private var sidebarBlockedProxy: Page?
-    private weak var sidebarProxyFeedback: NSTextField?
     private var sidebarRefreshTime: (field: NSTextField, date: Date)?
     private var profileRefreshTimes: [(field: NSTextField, date: Date)] = []
     private var displayedRefreshMinute: Int?
@@ -2300,6 +2380,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         scrollPositions = state.scrollPositions
         expandedSidebarGroups = state.sidebarGroups
         logLevel = state.logLevel
+        fullFrame = state.frame
         NSApp.appearance = BackgroundAppearance.preference.appearance
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1190, height: 770),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -2309,7 +2390,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
-        window.minSize = NSSize(width: 770, height: 570)
+        window.minSize = Self.fullWindowMinimum
         window.tabbingMode = .disallowed
         wasDark = darkColors
         if let frame = state.frame { window.setFrame(frame, display: false) }
@@ -2317,7 +2398,12 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         build()
         window.delegate = self
         redraw()
-        model.show(page)
+        if state.miniMode ?? UserDefaults.standard.bool(forKey: Self.miniModePreference) {
+            miniFrame = state.miniFrame
+            setMiniMode(true, remember: false)
+        } else {
+            model.show(page)
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -2346,7 +2432,10 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         headerActions.spacing = 4
         let titlebarSpace = FullScreenTitlebarSpace()
         titlebarSpace.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let rightHeader = row([heading, titlebarSpace, headerActions])
+        let enterMini = ActionButton(T("Mini Mode")) { [weak self] in self?.setMiniMode(true) }
+        enterMini.toolTip = T("Enter Mini Mode")
+        enterMini.setAccessibilityLabel(T("Enter Mini Mode"))
+        let rightHeader = row([heading, titlebarSpace, enterMini, headerActions])
         titlebarSpace.heightAnchor.constraint(equalTo: rightHeader.heightAnchor).isActive = true
         heading.font = .systemFont(ofSize: 17, weight: .semibold)
         heading.textColor = textColor
@@ -2363,6 +2452,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         let rule = divider()
         headerDivider = rule
         let right = stack([header, rule, secondaryToolbar, padded(status, 8), contentScroll, connectionPane], spacing: 0)
+        detailColumn = right
         configureConnectionPane()
         for column in [left, boundary, right] {
             root.addSubview(column)
@@ -2374,7 +2464,10 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         boundary.leadingAnchor.constraint(equalTo: left.trailingAnchor).isActive = true
         boundary.widthAnchor.constraint(equalToConstant: 1).isActive = true
         right.leadingAnchor.constraint(equalTo: boundary.trailingAnchor).isActive = true
-        right.trailingAnchor.constraint(equalTo: root.trailingAnchor).isActive = true
+        let trailing = right.trailingAnchor.constraint(equalTo: root.trailingAnchor)
+        trailing.isActive = true
+        detailTrailing = trailing
+        compactDetailWidth = right.widthAnchor.constraint(equalToConstant: Self.fullWindowMinimum.width - Self.sidebarWidth - 1)
         sidebarHeader.heightAnchor.constraint(equalTo: header.heightAnchor).isActive = true
         configureScroll(sidebarScroll, list: sidebar, inset: Self.sidebarInset)
         sidebar.spacing = 0
@@ -2389,6 +2482,11 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         brandLabel = name
         let gear = sidebarIcon("gearshape", Page.settings.title) { [weak self] in self?.openSettings() }
         settingsButton = gear
+        let exitMini = sidebarIcon("arrow.up.left.and.arrow.down.right", T("Exit Mini Mode")) { [weak self] in
+            self?.setMiniMode(false)
+        }
+        exitMini.isHidden = true
+        exitMiniButton = exitMini
         let titlebarSpace = NSView()
         titlebarSpace.widthAnchor.constraint(equalToConstant: 62).isActive = true
         let image = Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap(NSImage.init(contentsOf:))
@@ -2399,7 +2497,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         logo.widthAnchor.constraint(equalToConstant: 23).isActive = true
         logo.heightAnchor.constraint(equalToConstant: 23).isActive = true
         let flexibleSpace = spacer()
-        let header = row([titlebarSpace, logo, name, flexibleSpace, gear], spacing: 4)
+        let header = row([titlebarSpace, logo, name, flexibleSpace, gear, exitMini], spacing: 4)
         header.setCustomSpacing(0, after: flexibleSpace)
         return horizontalInset(header, leading: 8, trailing: 8)
     }
@@ -2547,6 +2645,10 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     private func redraw(rebuildSidebar: Bool = true) {
         updateSubscriptionRefreshTimes()
         updateTrafficDisplay()
+        if miniMode {
+            if rebuildSidebar { renderSidebar() }
+            return
+        }
         if page == .kernel { updateMemoryDisplay() }
         heading.stringValue = page.title
         updateOperationStatus()
@@ -2595,15 +2697,6 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         let tun = sidebarRow(.tun, enabled: model.tun)
         sidebar.addArrangedSubview(tun)
         sidebar.setCustomSpacing(5, after: tun)
-        let feedback = wrappingLabel("")
-        feedback.font = .systemFont(ofSize: 11)
-        feedback.textColor = mutedColor
-        let feedbackRow = horizontalInset(feedback, leading: SidebarButton.titleInset, trailing: SidebarButton.inset)
-        sidebar.addArrangedSubview(feedbackRow)
-        sidebar.setCustomSpacing(5, after: feedbackRow)
-        sidebarProxyFeedback = feedback
-        updateSidebarProxyFeedback()
-
         let proxyRule = divider()
         sidebar.addArrangedSubview(proxyRule)
         sidebar.setCustomSpacing(4, after: proxyRule)
@@ -2616,15 +2709,17 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         connections.heightAnchor.constraint(equalTo: profile.heightAnchor).isActive = true
         sidebar.setCustomSpacing(8, after: connections)
 
-        sidebar.addArrangedSubview(sidebarRow(.proxies, metadata: groupNames.count.formatted()))
-        let rules = sidebarRow(.rules, metadata: model.ruleCount.formatted())
-        sidebar.addArrangedSubview(rules)
-        sidebar.setCustomSpacing(7, after: rules)
+        if !miniMode {
+            sidebar.addArrangedSubview(sidebarRow(.proxies, metadata: groupNames.count.formatted()))
+            let rules = sidebarRow(.rules, metadata: model.ruleCount.formatted())
+            sidebar.addArrangedSubview(rules)
+            sidebar.setCustomSpacing(7, after: rules)
 
-        let utilityRule = divider()
-        sidebar.addArrangedSubview(utilityRule)
-        sidebar.setCustomSpacing(5, after: utilityRule)
-        for group in SidebarGroup.allCases { sidebar.addArrangedSubview(sidebarDisclosure(group)) }
+            let utilityRule = divider()
+            sidebar.addArrangedSubview(utilityRule)
+            sidebar.setCustomSpacing(5, after: utilityRule)
+            for group in SidebarGroup.allCases { sidebar.addArrangedSubview(sidebarDisclosure(group)) }
+        }
 
         fillWidth(sidebar, excluding: modes)
         sidebarScroll.needsLayout = true
@@ -2636,6 +2731,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         sidebarScroll.reflectScrolledClipView(clip)
         if let focusedPage, let button = sidebarButtons[focusedPage] { window?.makeFirstResponder(button) }
         if let focusedGroup, let button = sidebarGroupButtons[focusedGroup] { window?.makeFirstResponder(button) }
+        if miniMode { fitMiniWindow() }
     }
 
     private func horizontalInset(_ view: NSView, leading: CGFloat, trailing: CGFloat = 0) -> NSView {
@@ -2694,6 +2790,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     }
 
     private func navigate(_ next: Page) {
+        if miniMode { setMiniMode(false, remember: false) }
         guard page != next else { return }
         if inlineSettingsForm != nil { window?.makeFirstResponder(nil) }
         let previous = page
@@ -2721,6 +2818,70 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         navigate(.settings)
     }
 
+    func setMiniMode(_ enabled: Bool, remember: Bool = true) {
+        guard let window, window.attachedSheet == nil, enabled != miniMode else { return }
+        if enabled, window.styleMask.contains(.fullScreen) {
+            enterMiniAfterFullScreen = true
+            window.toggleFullScreen(nil)
+            return
+        }
+        window.makeFirstResponder(nil)
+        if enabled {
+            fullFrame = window.frame
+            fullMaxSize = window.maxSize
+        } else {
+            miniFrame = window.frame
+        }
+        miniMode = enabled
+        if remember { UserDefaults.standard.set(enabled, forKey: Self.miniModePreference) }
+        settingsButton?.isHidden = enabled
+        exitMiniButton?.isHidden = !enabled
+        detailColumn?.isHidden = enabled
+        sidebarDivider?.isHidden = enabled
+        if enabled {
+            sidebarScroll.hasVerticalScroller = false
+            sidebarScroll.scrollerStyle = .overlay
+            detailTrailing?.isActive = false
+            compactDetailWidth?.isActive = true
+            window.collectionBehavior.insert(.fullScreenNone)
+            window.standardWindowButton(.zoomButton)?.isEnabled = false
+            model.rulePageVisible = false
+            model.show(nil, mini: true)
+        } else {
+            sidebarScroll.scrollerStyle = NSScroller.preferredScrollerStyle
+            sidebarScroll.hasVerticalScroller = true
+            if let fullMaxSize { window.maxSize = fullMaxSize }
+            window.minSize = Self.fullWindowMinimum
+            if let fullFrame { window.setFrame(fullFrame, display: true) }
+            compactDetailWidth?.isActive = false
+            detailTrailing?.isActive = true
+            window.collectionBehavior.remove(.fullScreenNone)
+            window.standardWindowButton(.zoomButton)?.isEnabled = true
+            model.rulePageVisible = true
+            model.show(page)
+        }
+        redraw()
+    }
+
+    private func fitMiniWindow() {
+        guard let window else { return }
+        let anchor = miniFrame ?? window.frame
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame
+        let height = ceil(sidebar.fittingSize.height + 2 * Self.sidebarInset + (titlebarHeight?.constant ?? Self.preferredTitlebarHeight) + 1)
+        let size = NSSize(width: Self.sidebarWidth, height: min(height, screen?.height ?? height))
+        // A legacy scroller takes width from the trailing edge of the compact sidebar.
+        sidebarScroll.hasVerticalScroller = size.height < height
+        let x = screen.map { min(max(anchor.minX, $0.minX), $0.maxX - size.width) } ?? anchor.minX
+        let top = screen.map { min(max(anchor.maxY, $0.minY + size.height), $0.maxY) } ?? anchor.maxY
+        let frame = NSRect(x: x, y: top - size.height, width: size.width, height: size.height)
+        miniFrame = nil
+        guard window.frame != frame else { return }
+        window.minSize = .zero
+        window.maxSize = size
+        window.minSize = size
+        window.setFrame(frame, display: true)
+    }
+
     private func updateSidebarSelection(for target: Page) {
         let selected = target == page
         if target == .settings {
@@ -2741,7 +2902,13 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     }
 
     func run(_ action: @escaping @MainActor (AppModel) async throws -> Void) {
-        model.perform(T("Working…")) { [model] in try await action(model) }
+        model.perform(T("Working…")) { [weak self, model] in
+            do { try await action(model) }
+            catch {
+                if self?.miniMode == true { self?.setMiniMode(false, remember: false) }
+                throw error
+            }
+        }
     }
 
     private func restart() { run { try await $0.restart() } }
@@ -2774,7 +2941,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         button.selected = page == destination
         button.setAccessibilityValue(button.selected)
         sidebarButtons[destination] = button
-        let accessory = enabled.map { makeSwitch(destination, enabled: $0, inSidebar: true) } ?? trailing
+        let accessory = enabled.map { makeSwitch(destination, enabled: $0) } ?? trailing
         guard let accessory else { return button }
         let wrapper = NSView()
         pin(button, wrapper, inset: 0)
@@ -2794,39 +2961,9 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         iconButton(symbol, title, handler)
     }
 
-    private func sidebarProxyConflict(_ page: Page) -> String? {
-        guard !model.busy else { return nil }
-        if page == .system && !model.canToggleSystemProxy && model.tun {
-            return T("Turn off TUN before enabling System Proxy.")
-        }
-        if page == .tun && !model.canToggleTUN {
-            return T("Turn off System Proxy before enabling TUN.")
-        }
-        return nil
-    }
-
-    private func updateSidebarProxyFeedback() {
-        let message = sidebarBlockedProxy.flatMap(sidebarProxyConflict)
-        if message == nil && !model.busy { sidebarBlockedProxy = nil }
-        sidebarProxyFeedback?.stringValue = message ?? ""
-        sidebarProxyFeedback?.superview?.isHidden = message == nil
-    }
-
-    private func makeSwitch(_ page: Page, enabled: Bool, inSidebar: Bool = false) -> NSView {
+    private func makeSwitch(_ page: Page, enabled: Bool) -> NSView {
         let toggle = StatusSwitch(on: enabled) { [weak self] in
-            guard let self else { return }
-            if inSidebar && self.sidebarProxyConflict(page) != nil {
-                self.sidebarBlockedProxy = page
-                self.updateSidebarProxyFeedback()
-                self.sidebarScroll.needsLayout = true
-                self.sidebarScroll.alignDocument()
-                return
-            }
-            if inSidebar && (page == .system || page == .tun) {
-                self.sidebarBlockedProxy = nil
-                self.updateSidebarProxyFeedback()
-            }
-            self.run { model in
+            self?.run { model in
                 if page == .system { try await model.setSystemProxy() }
                 else if page == .tun { try await model.setTUN() }
                 else if page == .usage { try model.setUsageRecording(!enabled) }
@@ -2834,13 +2971,15 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
             }
         }
         toggle.setAccessibilityLabel(page == .usage ? T("Record Usage") : page.title)
-        let unavailable = page == .system && model.tun ? T("Turn off TUN before enabling System Proxy.")
-            : page == .tun && !model.canToggleTUN && !model.busy ? T("Turn off System Proxy before enabling TUN.") : nil
         let needsAuthorization = page == .tun && !enabled && !model.core.networkAuthorized
-        toggle.toolTip = unavailable ?? T(needsAuthorization ? "Authorize and Enable TUN" : enabled ? "Enabled" : "Disabled")
+        if page == .system && !enabled && model.kernelProxyPort == 0 {
+            toggle.toolTip = T("Enable a mixed or HTTP port to use System Proxy.")
+        } else {
+            toggle.toolTip = T(needsAuthorization ? "Authorize and Enable TUN" : enabled ? "Enabled" : "Disabled")
+        }
         switch page {
-        case .system: toggle.isEnabled = model.canToggleSystemProxy || (inSidebar && sidebarProxyConflict(page) != nil)
-        case .tun: toggle.isEnabled = model.canToggleTUN || (inSidebar && sidebarProxyConflict(page) != nil)
+        case .system: toggle.isEnabled = model.canToggleSystemProxy
+        case .tun: toggle.isEnabled = model.canToggleTUN
         default: toggle.isEnabled = !model.busy
         }
         return toggle
@@ -2968,6 +3107,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     private var groupNames: [String] { model.proxyGroupNames }
 
     private func renderPage() {
+        guard !miniMode else { return }
         if displayedPage == page,
            (page == .connections || (page == .logs && logTable != nil) || (page == .rules && ruleList != nil)) {
             updateTable()
@@ -3042,7 +3182,8 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         logRefresh?.cancel()
         logRefresh = nil
         scrollPositions[page] = contentScroll.contentView.bounds.origin
-        let state = State(page: page, frame: window?.frame, filters: pageFilters,
+        let state = State(page: page, frame: miniMode ? fullFrame : window?.frame,
+                          miniFrame: miniMode ? window?.frame : nil, miniMode: miniMode, filters: pageFilters,
                           scrollPositions: scrollPositions, sidebarGroups: expandedSidebarGroups,
                           logLevel: logLevel)
         model.rulePageVisible = false
@@ -3053,11 +3194,11 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
 
     func windowDidBecomeKey(_ notification: Notification) {
         alignWindowButtons()
-        if !model.rulePageVisible {
+        if !miniMode, !model.rulePageVisible {
             model.rulePageVisible = true
             if page == .rules { model.show(.rules) }
         }
-        if page == .settings { renderPage() }
+        if !miniMode, page == .settings, displayedLoginItemStatus != SMAppService.mainApp.status { renderPage() }
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
@@ -3076,8 +3217,14 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
 
     func windowDidResize(_ notification: Notification) {
         alignWindowButtons()
-        guard page == .profiles || page == .overrides, gridColumns != secondaryColumnCount else { return }
+        guard !miniMode, page == .profiles || page == .overrides, gridColumns != secondaryColumnCount else { return }
         renderPage()
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        guard enterMiniAfterFullScreen else { return }
+        enterMiniAfterFullScreen = false
+        setMiniMode(true)
     }
 
     private var secondaryColumnCount: Int {
@@ -3804,9 +3951,16 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         let scope = secondary(String.localizedStringWithFormat(T("Bound Profiles · %lld"), Int64(count)))
         scope.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         scope.toolTip = scope.stringValue
+        let access = preferenceMenu(label: T("Apply With"),
+                                    selected: (override.accessScope ?? .both).rawValue,
+                                    action: #selector(changeOverrideAccess(_:)),
+                                    items: OverrideAccessScope.allCases.map { ($0.rawValue, $0.title) })
+        access.identifier = NSUserInterfaceItemIdentifier(override.id.uuidString)
+        access.isEnabled = !model.busy
         let view = card(stack([
             row([title, spacer(), more], spacing: 2),
-            row([badge("YAML", color: mutedColor), scope, spacer(), secondary(T("Global")), toggle], spacing: 6)
+            row([badge("YAML", color: mutedColor), scope, spacer(), secondary(T("Global")), toggle], spacing: 6),
+            row([secondary(T("Apply With")), spacer(), access], spacing: 4)
         ], spacing: 8))
         view.heightAnchor.constraint(greaterThanOrEqualToConstant: 88).isActive = true
         if !model.busy {
@@ -3820,6 +3974,16 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
             view.requiredClicks = 2
         }
         return view
+    }
+
+    @objc private func changeOverrideAccess(_ sender: NSPopUpButton) {
+        guard let rawID = sender.identifier?.rawValue, let id = UUID(uuidString: rawID),
+              var item = model.settings.overrides.first(where: { $0.id == id }),
+              let rawScope = sender.selectedItem?.representedObject as? String,
+              let scope = OverrideAccessScope(rawValue: rawScope),
+              scope != (item.accessScope ?? .both) else { return }
+        item.accessScope = scope == .both ? nil : scope
+        run { try await $0.saveOverride(item) }
     }
 
     private func kernel() {
@@ -4053,6 +4217,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     private func loginItemRow() -> NSView {
         let service = SMAppService.mainApp
         let status = service.status
+        displayedLoginItemStatus = status
         let enabled = status == .enabled
         let toggle = StatusSwitch(on: enabled) { [weak self] in
             self?.run { _ in
