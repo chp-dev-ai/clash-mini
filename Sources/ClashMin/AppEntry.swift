@@ -125,8 +125,9 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let event = NSAppleEventManager.shared().currentAppleEvent
-        let loginLaunch = event?.eventID == kAEOpenApplication &&
-            event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        let loginLaunch = (event?.eventID == kAEOpenApplication &&
+            event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem)
+            || UserDefaults.standard.bool(forKey: "clashMinSilentLaunch")
         startedAtLogin = loginLaunch
         NSApp.setActivationPolicy(loginLaunch ? .accessory : .regular)
         updateMenu()
@@ -140,8 +141,10 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
                 throw AppError(T("Clash Mini is already running."))
             }
+            let bundledCore = Bundle.main.resourceURL!.appendingPathComponent("mihomo")
+            let managedCore = folder.appendingPathComponent("mihomo")
             let core = environment["CLASH_MIN_MIHOMO"].map { URL(fileURLWithPath: $0) }
-                ?? Bundle.main.resourceURL!.appendingPathComponent("mihomo")
+                ?? (FileManager.default.isExecutableFile(atPath: managedCore.path) ? managedCore : bundledCore)
             let model = try AppModel(folder: folder, executable: core)
             self.model = model
             model.update = { [weak self] change in

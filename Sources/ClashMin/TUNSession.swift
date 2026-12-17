@@ -121,9 +121,12 @@ struct TUNSession {
     }
 
     static func authorize(executable: URL, directory: URL) async throws -> Self {
+        let resolved = executable.resolvingSymlinksInPath()
+        let bundled = Bundle.main.resourceURL?.appendingPathComponent("mihomo").resolvingSymlinksInPath()
+        let managed = directory.deletingLastPathComponent().appendingPathComponent("mihomo").resolvingSymlinksInPath()
         guard let resources = Bundle.main.resourceURL,
-              executable.resolvingSymlinksInPath() == resources.appendingPathComponent("mihomo").resolvingSymlinksInPath(),
-              validBundleSignature() else {
+              validBundleSignature(),
+              resolved == bundled || (resolved == managed && validCodeSignature(at: resolved)) else {
             throw AppError(T("TUN requires the signed Mihomo bundled with Clash Mini."))
         }
         let lease = directory.appendingPathComponent("tun-\(UUID().uuidString).lease")
@@ -148,9 +151,13 @@ struct TUNSession {
     }
 
     private static func validBundleSignature() -> Bool {
+        validCodeSignature(at: Bundle.main.bundleURL)
+    }
+
+    private static func validCodeSignature(at url: URL) -> Bool {
         var code: SecStaticCode?
         let flags = SecCSFlags(rawValue: 0)
-        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, flags, &code) == errSecSuccess,
+        guard SecStaticCodeCreateWithPath(url as CFURL, flags, &code) == errSecSuccess,
               let code else { return false }
         return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), nil) == errSecSuccess
     }

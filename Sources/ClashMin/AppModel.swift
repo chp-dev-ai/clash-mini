@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -173,6 +174,7 @@ final class AppModel {
     private var ruleRequest = 0
     var rulePageVisible = true
     private(set) var geoDataUpdate: GeoDataUpdate?
+    private(set) var coreUpdate: CoreUpdate?
     private(set) var connectionActivity = ConnectionActivity()
     private var connectionRequest = 0
     private var appliedConnectionRequest = 0
@@ -1317,6 +1319,265 @@ final class AppModel {
 
     enum GeoDataUpdate {
         case updating, succeeded(Date), failed(String)
+    }
+
+    enum CoreUpdate {
+        case updating, upToDate(String), succeeded(String), failed(String)
+    }
+
+    func setCoreUpdateProxy(_ proxy: CoreUpdateProxy) async throws {
+        var next = settings
+        next.coreUpdateProxy = proxy == .none ? nil : proxy
+        settings = next
+        try store.save(next)
+        update?(.state)
+    }
+
+    func updateCore() async throws {
+        coreUpdate = .updating
+        update?(.state)
+        do {
+            let proxy = settings.effectiveCoreUpdateProxy
+            let session = try coreUpdateSession(for: proxy)
+            defer { session.invalidateAndCancel() }
+            #if arch(arm64)
+            let arch = "arm64"
+            #elseif arch(x86_64)
+            let arch = "amd64"
+            #else
+            throw AppError(T("Unsupported macOS CPU architecture."))
+            #endif
+            let release = try await fetchLatestMihomoRelease(arch: arch, mirror: proxy.mirrorBaseURL, session: session)
+            let currentVersion: String
+            if !version.isEmpty {
+                currentVersion = version
+            } else {
+                currentVersion = (try? await Self.readBinaryVersion(core.executable)) ?? ""
+            }
+            if currentVersion == release.tag {
+                coreUpdate = .upToDate(release.tag)
+                return
+            }
+            let assetName = "mihomo-darwin-\(arch)-\(release.tag).gz"
+            let rawDownloadURL = "https://github.com/MetaCubeX/mihomo/releases/download/\(release.tag)/\(assetName)"
+            let downloadURLString = (proxy.mirrorBaseURL ?? "") + rawDownloadURL
+            guard let downloadURL = URL(string: downloadURLString) else {
+                throw AppError(T("Invalid Mihomo download URL."))
+            }
+            var request = URLRequest(url: downloadURL)
+            request.timeoutInterval = 180
+            request.setValue("clash-min/1.0", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), !data.isEmpty else {
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                throw AppError(String.localizedStringWithFormat(T("Failed to download Mihomo (%lld)."), Int64(code)))
+            }
+            if let expectedDigest = release.sha256 {
+                let actualDigest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                guard actualDigest.caseInsensitiveCompare(expectedDigest) == .orderedSame else {
+                    throw AppError(T("Downloaded Mihomo checksum verification failed."))
+                }
+            }
+            let managed = store.directory.appendingPathComponent("mihomo")
+            let activeConfig = file(named: "active.yaml")
+            let activeConfigPath = FileManager.default.fileExists(atPath: activeConfig.path) ? activeConfig : nil
+            let coreDir = core.directory
+            try await Task.detached {
+                try Self.stageAndInstallMihomo(archiveData: data, expectedTag: release.tag,
+                                               coreDirectory: coreDir, activeConfig: activeConfigPath,
+                                               destination: managed)
+            }.value
+            let wasRunning = running
+            core.executable = managed
+            core.revokeNetworkAuthorization()
+            if wasRunning {
+                try await restart()
+            } else {
+                version = release.tag
+            }
+            coreUpdate = .succeeded(release.tag)
+        } catch {
+            coreUpdate = .failed(error.localizedDescription)
+            throw error
+        }
+    }
+
+    private func coreUpdateSession(for proxy: CoreUpdateProxy) throws -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 180
+        switch proxy {
+        case .localProxy:
+            guard running else {
+                throw AppError(T("Start the core before updating through the active proxy."))
+            }
+            let options = kernelOptions
+            if options.mixedPort != 0 {
+                let port = options.mixedPort ?? core.mixedPort
+                config.connectionProxyDictionary = [
+                    kCFNetworkProxiesHTTPEnable as String: 1,
+                    kCFNetworkProxiesHTTPProxy as String: "127.0.0.1",
+                    kCFNetworkProxiesHTTPPort as String: port,
+                    kCFNetworkProxiesHTTPSEnable as String: 1,
+                    kCFNetworkProxiesHTTPSProxy as String: "127.0.0.1",
+                    kCFNetworkProxiesHTTPSPort as String: port
+                ]
+            } else if options.httpPort != 0 {
+                let port = options.httpPort
+                config.connectionProxyDictionary = [
+                    kCFNetworkProxiesHTTPEnable as String: 1,
+                    kCFNetworkProxiesHTTPProxy as String: "127.0.0.1",
+                    kCFNetworkProxiesHTTPPort as String: port,
+                    kCFNetworkProxiesHTTPSEnable as String: 1,
+                    kCFNetworkProxiesHTTPSProxy as String: "127.0.0.1",
+                    kCFNetworkProxiesHTTPSPort as String: port
+                ]
+            } else if options.socksPort != 0 {
+                let port = options.socksPort
+                config.connectionProxyDictionary = [
+                    kCFNetworkProxiesSOCKSEnable as String: 1,
+                    kCFNetworkProxiesSOCKSProxy as String: "127.0.0.1",
+                    kCFNetworkProxiesSOCKSPort as String: port
+                ]
+            } else {
+                throw AppError(T("Enable a proxy port before updating through the active proxy."))
+            }
+        default:
+            config.connectionProxyDictionary = [:]
+        }
+        return URLSession(configuration: config)
+    }
+
+    private func fetchLatestMihomoRelease(arch: String, mirror: String?,
+                                          session: URLSession) async throws -> (tag: String, sha256: String?) {
+        let prefix = mirror ?? ""
+        let apiURL = URL(string: prefix + "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest")
+        let webURL = URL(string: prefix + "https://github.com/MetaCubeX/mihomo/releases/latest")
+
+        func tryWebRelease() async -> String? {
+            guard let webURL else { return nil }
+            var req = URLRequest(url: webURL)
+            req.httpMethod = "HEAD"
+            req.timeoutInterval = 20
+            req.setValue("clash-min/1.0", forHTTPHeaderField: "User-Agent")
+            guard let (_, resp) = try? await session.data(for: req),
+                  let finalURL = (resp as? HTTPURLResponse)?.url else { return nil }
+            let tag = finalURL.lastPathComponent
+            return Self.isValidReleaseTag(tag) ? tag : nil
+        }
+
+        func tryAPIRelease() async -> (String, String?)? {
+            guard let apiURL else { return nil }
+            var req = URLRequest(url: apiURL)
+            req.timeoutInterval = 20
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            req.setValue("clash-min/1.0", forHTTPHeaderField: "User-Agent")
+            guard let (data, resp) = try? await session.data(for: req),
+                  let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tag = json["tag_name"] as? String, Self.isValidReleaseTag(tag) else { return nil }
+            let expectedAsset = "mihomo-darwin-\(arch)-\(tag).gz"
+            var sha256: String?
+            if let assets = json["assets"] as? [[String: Any]],
+               let asset = assets.first(where: { ($0["name"] as? String) == expectedAsset }),
+               let rawDigest = asset["digest"] as? String,
+               rawDigest.hasPrefix("sha256:") {
+                sha256 = String(rawDigest.dropFirst("sha256:".count))
+            }
+            return (tag, sha256)
+        }
+
+        if mirror != nil {
+            if let api = await tryAPIRelease() { return api }
+            if let web = await tryWebRelease() { return (web, nil) }
+        } else {
+            if let web = await tryWebRelease() { return (web, nil) }
+            if let api = await tryAPIRelease() { return api }
+        }
+        throw AppError(T("Could not check the latest Mihomo version."))
+    }
+
+    nonisolated private static func isValidReleaseTag(_ tag: String) -> Bool {
+        tag.range(of: "^v[0-9]+\\.[0-9]+\\.[0-9]+$", options: .regularExpression) != nil
+    }
+
+    private static func readBinaryVersion(_ binary: URL) async throws -> String {
+        try await Task.detached {
+            let process = Process()
+            process.executableURL = binary
+            process.arguments = ["-v"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return "" }
+            let text = String(decoding: data, as: UTF8.self)
+            for token in text.split(whereSeparator: \.isWhitespace) {
+                let value = String(token)
+                if isValidReleaseTag(value) { return value }
+            }
+            return ""
+        }.value
+    }
+
+    nonisolated private static func stageAndInstallMihomo(archiveData: Data, expectedTag: String,
+                                                          coreDirectory: URL, activeConfig: URL?,
+                                                          destination: URL) throws {
+        let fileManager = FileManager.default
+        let stagingDir = destination.deletingLastPathComponent()
+            .appendingPathComponent(".mihomo-update-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: stagingDir) }
+
+        let archiveURL = stagingDir.appendingPathComponent("mihomo.gz")
+        let binaryURL = stagingDir.appendingPathComponent("mihomo")
+        try archiveData.write(to: archiveURL, options: .atomic)
+
+        try runTool("/usr/bin/gzip", arguments: ["-dc", archiveURL.path], outputFile: binaryURL)
+        try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binaryURL.path)
+        try runTool("/usr/bin/codesign", arguments: ["--force", "--sign", "-", binaryURL.path])
+
+        let versionOutput = try runTool(binaryURL.path, arguments: ["-v"])
+        guard versionOutput.contains("Mihomo"), versionOutput.contains(expectedTag) else {
+            throw AppError(T("Downloaded binary is not the expected Mihomo release."))
+        }
+        if let activeConfig {
+            _ = try runTool(binaryURL.path, arguments: ["-t", "-d", coreDirectory.path, "-f", activeConfig.path])
+        }
+
+        if fileManager.fileExists(atPath: destination.path) {
+            _ = try fileManager.replaceItemAt(destination, withItemAt: binaryURL)
+        } else {
+            try fileManager.moveItem(at: binaryURL, to: destination)
+        }
+    }
+
+    @discardableResult
+    nonisolated private static func runTool(_ path: String, arguments: [String], outputFile: URL? = nil) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let pipe = Pipe()
+        if let outputFile {
+            FileManager.default.createFile(atPath: outputFile.path, contents: nil, attributes: [.posixPermissions: 0o755])
+            process.standardOutput = try FileHandle(forWritingTo: outputFile)
+            process.standardError = pipe
+        } else {
+            process.standardOutput = pipe
+            process.standardError = pipe
+        }
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        if outputFile != nil { try? (process.standardOutput as? FileHandle)?.close() }
+        let output = String(decoding: data, as: UTF8.self)
+        guard process.terminationStatus == 0 else {
+            let detail = output.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw AppError(detail.isEmpty ? T("Failed to verify the downloaded Mihomo binary.") : String(detail.suffix(800)))
+        }
+        return output
     }
 
     func updateGeoData(using options: GeoDataOptions) async throws {

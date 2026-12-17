@@ -16,7 +16,7 @@ final class Mihomo {
         let port: Int
         let secret: String
     }
-    let executable: URL
+    var executable: URL
     let directory: URL
     private(set) var process: Process?
     private var tunSession: TUNSession?
@@ -276,6 +276,13 @@ final class Mihomo {
 
     func stopNow() {
         stopCoreNow()
+        networkAuthorization?.revoke()
+        networkAuthorization = nil
+    }
+
+    func revokeNetworkAuthorization() {
+        networkAuthorizationRequest?.cancel()
+        networkAuthorizationRequest = nil
         networkAuthorization?.revoke()
         networkAuthorization = nil
     }

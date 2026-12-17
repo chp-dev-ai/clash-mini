@@ -2,12 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version=v1.19.34
+version=v1.19.35
 age_version=v1.4.0
 case "$(uname -m)" in
-  arm64) arch=arm64; digest=1a7a20eca63fbbaec90137717465bfde488d0db2a3a79b8fadebf9b2545b6e4c
+  arm64) arch=arm64; digest=82964a173f0c8741e22cf361dd9b78da1e8840c02ec0a1af6b5aa849a684aed7
     age_digest=4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876 ;;
-  x86_64) arch=amd64; digest=089b033be801ff365b6558851115238b443b237433aa0841bc3fa41ad75a3927
+  x86_64) arch=amd64; digest=ead02f9ad65da4d19419a28010c5b08196af80a7861bf947a8eb58682879c0b1
     age_digest=1e85787809b37cd1917f67029f47f47ee9c9940545beb1f60e08ee5feac3fade ;;
   *) printf 'Unsupported macOS CPU architecture.\n' >&2; exit 1 ;;
 esac

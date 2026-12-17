@@ -12,14 +12,15 @@ Clash Mini supports macOS 13 and later on Apple silicon and Intel. App settings 
 
 ### Proxy controls and subscriptions
 
-- **Proxy modes and system integration** · Switch between rule, global, and direct modes. System proxy supports manual settings, a bypass list, and a custom PAC script. TUN supports custom routes, MTU, and DNS hijacking. System proxy and TUN are mutually exclusive. Disabling the system proxy or quitting normally restores the previous macOS proxy settings.
+- **Proxy modes and system integration** · Switch between rule, global, and direct modes. System proxy supports manual settings, a bypass list, and a custom PAC script. TUN supports custom routes, MTU, and DNS hijacking. System proxy and TUN are mutually exclusive. Disabling the system proxy or quitting normally restores the previous macOS proxy settings. Toggle **Mini Mode** from the title bar for a compact window with mode, system access toggles, active profile, and live traffic rates.
 - **Profiles and subscriptions** · Import a local `.yaml` or `.yml` file or a remote subscription URL. Switch profiles, refresh subscriptions manually or automatically, and view quota, usage, and expiry. Mihomo validates candidate configurations before they take effect.
 - **Proxy groups and nodes** · Browse groups, search for nodes, locate the current selection, and inspect protocol, UDP support, and latency. Test a single node or an entire group and switch nodes in groups that support manual selection.
 
 ### Routing and configuration
 
-- **Rules and YAML overrides** · Inspect rules in match order, see their target policies and match statistics, and toggle individual rules at runtime. Create, import, and edit YAML overrides, set their order, and apply them globally or to specific profiles. The original subscription content is preserved.
-- **Core and network settings** · Configure proxy ports, LAN access and authentication, DNS and domain policies, and HTTP, TLS, and QUIC sniffing. Refresh GeoIP, GeoSite, MMDB, and ASN data manually or on a schedule. View the Mihomo version and memory usage, or restart the core from the app.
+- **Rules and YAML overrides** · Inspect rules in match order, see their target policies and match statistics, and toggle individual rules at runtime. Create, import, and edit YAML overrides, set their order, and apply them globally or to specific profiles with list prepend/append and full replacement (see [YAML override syntax](doc/override-syntax.md)). The original subscription content is preserved.
+- **Core and network settings** · Configure proxy ports, LAN access and authentication, DNS and domain policies, and HTTP, TLS, and QUIC sniffing. Refresh GeoIP, GeoSite, MMDB, and ASN data manually or on a schedule. View the Mihomo version and memory usage, restart the core, or **manually update Mihomo to the latest official stable release** directly in-app (via direct connection, the active proxy, or GitHub mirrors).
+- **macOS menu bar** · Displays live upload/download speeds, core status, and active nodes per group. Switch proxy modes, system proxy, TUN, manual group nodes, and profiles, import local YAML files, reopen the main window, or quit the app.
 
 ### Connections and diagnostics
 
@@ -30,9 +31,11 @@ Clash Mini supports macOS 13 and later on Apple silicon and Intel. App settings 
 
 These screenshots show the native AppKit interface using an isolated demo profile and example domains.
 
-![Proxy groups with the demo group expanded and its nodes visible](doc/images/proxy-groups.png)
+![Proxy groups page showing the demo profile and Mini Mode button](doc/images/proxy-groups.en.png)
 
 ![Routing rules showing example domains, policies, and per-rule switches](doc/images/routing-rules.png)
+
+![Mini mode window showing proxy mode, system proxy, TUN, active profile, and live traffic rates](doc/images/mini-mode.en.png)
 
 The [interactive design prototype](doc/clash-min-prototype.html) uses sample data to demonstrate the current compact sidebar, pages, and interaction feedback.
 
@@ -75,4 +78,4 @@ CI runs on pushes, pull requests, and manual dispatches. The Apple silicon and I
 
 ## Project documentation
 
-[Requirements](doc/requirements.md) · [UI and interaction design](doc/design.md) · [Development guidelines](doc/project-rules.md) · [Interaction prototype](doc/clash-min-prototype.html)
+[Requirements](doc/requirements.md) · [UI and interaction design](doc/design.md) · [YAML override syntax](doc/override-syntax.md) · [Resource benchmark](doc/resource-benchmark.md) · [Development guidelines](doc/project-rules.md) · [Interaction prototype](doc/clash-min-prototype.html)

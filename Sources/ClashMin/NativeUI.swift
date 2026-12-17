@@ -2912,6 +2912,9 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
     }
 
     private func restart() { run { try await $0.restart() } }
+    private func updateCore() {
+        model.perform(T("Updating Mihomo…")) { [model] in try await model.updateCore() }
+    }
 
     private func sidebarRow(_ destination: Page, title: String? = nil, detail: String? = nil,
                             metadata: String? = nil, enabled: Bool? = nil, trailing: NSView? = nil,
@@ -3990,6 +3993,8 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         let version = label(model.version.isEmpty ? "—" : model.version, size: 14, weight: .medium)
         let release = badge(T("Official Stable"), color: accent)
         release.toolTip = T("MetaCubeX Official Stable")
+        let update = action(T("Update"), context: T("Update Core")) { $0.updateCore() }
+        let updateProxy = coreUpdateProxyMenu()
         let memory = label(memoryText, size: 14, weight: .medium)
         memoryInPage = memory
         let state = label(model.transitioning ? T("Restarting…") : model.running ? T("Running") : T("Stopped"), size: 14)
@@ -3997,10 +4002,56 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
         let restart = action(T("Restart"), context: T("Restart Core")) { $0.restart() }
         content.insertArrangedSubview(settingsGroup(T("Runtime Status"), [
             settingRow(T("Status"), trailing: [state, restart]),
-            settingRow(T("Core Version"), trailing: [release, version]),
+            settingRow(T("Core Version"), trailing: [release, version, update]),
+            settingRow(T("Update Proxy"), trailing: [updateProxy]),
             settingRow(T("Core Memory"), trailing: [memory])
         ]), at: 0)
+        if let result = coreUpdateResult() {
+            content.insertArrangedSubview(card(result), at: 1)
+        }
         if inlineSettingsView == nil { kernelOptionsForm() }
+    }
+
+    private func coreUpdateProxyMenu() -> NSPopUpButton {
+        let selected = model.settings.effectiveCoreUpdateProxy
+        let menu = SelectionButton(label: T("Update Proxy"))
+        for proxy in CoreUpdateProxy.allCases {
+            menu.addItem(withTitle: proxy.title)
+            menu.lastItem?.representedObject = proxy.rawValue
+        }
+        if let index = CoreUpdateProxy.allCases.firstIndex(of: selected) {
+            menu.selectItem(at: index)
+        }
+        menu.widthAnchor.constraint(equalToConstant: SettingsControlWidth.menu).isActive = true
+        menu.isEnabled = !model.busy
+        menu.target = self
+        menu.action = #selector(changeCoreUpdateProxy(_:))
+        return menu
+    }
+
+    @objc private func changeCoreUpdateProxy(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String,
+              let proxy = CoreUpdateProxy(rawValue: raw),
+              proxy != model.settings.effectiveCoreUpdateProxy else { return }
+        run { try await $0.setCoreUpdateProxy(proxy) }
+    }
+
+    private func coreUpdateResult() -> NSView? {
+        switch model.coreUpdate {
+        case .none, .updating: return nil
+        case .upToDate(let tag):
+            let result = secondary(String.localizedStringWithFormat(T("Mihomo is already up to date (%@)."), tag))
+            result.textColor = mutedColor
+            return result
+        case .succeeded(let tag):
+            let result = secondary(String.localizedStringWithFormat(T("Mihomo updated to %@."), tag))
+            result.textColor = accent
+            return result
+        case .failed(let error):
+            let result = wrappingLabel(String.localizedStringWithFormat(T("Update failed: %@"), error))
+            result.textColor = .systemRed
+            return result
+        }
     }
 
     private var kernelPortTitles: [String] {

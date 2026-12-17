@@ -135,6 +135,36 @@ struct Override: Codable, Identifiable {
     var accessScope: OverrideAccessScope?
 }
 
+enum CoreUpdateProxy: String, Codable, CaseIterable {
+    case none
+    case localProxy
+    case ghProxyCom
+    case ghProxyOrg
+    case ghProxyNet
+    case ghFastTop
+
+    var title: String {
+        switch self {
+        case .none: return T("No Proxy")
+        case .localProxy: return T("Use Active Proxy")
+        case .ghProxyCom: return "gh-proxy.com"
+        case .ghProxyOrg: return "gh-proxy.org"
+        case .ghProxyNet: return "ghproxy.net"
+        case .ghFastTop: return "ghfast.top"
+        }
+    }
+
+    var mirrorBaseURL: String? {
+        switch self {
+        case .none, .localProxy: return nil
+        case .ghProxyCom: return "https://gh-proxy.com/"
+        case .ghProxyOrg: return "https://gh-proxy.org/"
+        case .ghProxyNet: return "https://ghproxy.net/"
+        case .ghFastTop: return "https://ghfast.top/"
+        }
+    }
+}
+
 struct Settings: Codable {
     var profiles: [Profile] = []
     var active: UUID?
@@ -155,6 +185,9 @@ struct Settings: Codable {
     var automaticSubscriptionUpdates: Bool? // Preserve the previously saved switch value.
     var subscriptionUpdateFrequency: SubscriptionUpdateFrequency?
     var useSystemDNSInDirectMode: Bool?
+    var coreUpdateProxy: CoreUpdateProxy?
+
+    var effectiveCoreUpdateProxy: CoreUpdateProxy { coreUpdateProxy ?? .none }
 
     var updatesSubscriptionsOnLaunch: Bool {
         get { automaticSubscriptionUpdates == true }
