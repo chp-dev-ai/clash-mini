@@ -191,7 +191,7 @@ const state = {
   latencyStatus:"idle",latencyValues:[],
   usageRange:"24",usageCategory:"device",usageSelection:null,usageCleared:false
 };
-const version = "v1.19.34";
+const version = "v1.19.35";
 const activeProfile = () => state.profiles.find((item) => item.id === state.active);
 const coreRunning = () => state.core === "running";
 const connectionSnapshot = () => state.scenario === "empty" || !coreRunning() ? [] : state.connections;

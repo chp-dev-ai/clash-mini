@@ -2218,7 +2218,11 @@ private final class InlineSettingsForm: NSObject, NSTextFieldDelegate {
 @MainActor
 final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDelegate {
     struct State {
-        fileprivate var page: Page = .proxies
+        var page: Page = .proxies
+        var initialPage: Page {
+            get { page }
+            set { page = newValue }
+        }
         fileprivate var frame: NSRect?
         fileprivate var miniFrame: NSRect?
         fileprivate var miniMode: Bool?

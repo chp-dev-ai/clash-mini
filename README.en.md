@@ -33,7 +33,7 @@ These screenshots show the native AppKit interface using an isolated demo profil
 
 ![Proxy groups page showing the demo profile and Mini Mode button](doc/images/proxy-groups.en.png)
 
-![Routing rules showing example domains, policies, and per-rule switches](doc/images/routing-rules.png)
+![Routing rules showing example domains, policies, and per-rule switches](doc/images/routing-rules.en.png)
 
 ![Mini mode window showing proxy mode, system proxy, TUN, active profile, and live traffic rates](doc/images/mini-mode.en.png)
 

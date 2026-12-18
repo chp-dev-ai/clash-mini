@@ -1,6 +1,6 @@
 # Clash Mini 资源占用测试报告
 
-本文档记录 Clash Mini 在 macOS 上的实际 CPU 与内存占用测试方法与实测结果，测试脚本位于 [benchmark-resources.sh](file:///Volumes/CacheData/code/clash-mini/scripts/benchmark-resources.sh)。
+本文档记录 Clash Mini 在 macOS 上的实际 CPU 与内存占用测试方法与实测结果，测试脚本位于 [benchmark-resources.sh](../scripts/benchmark-resources.sh)。
 
 ## 测试方法
 

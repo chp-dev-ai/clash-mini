@@ -1,6 +1,6 @@
 # YAML 覆写语法与实现说明
 
-Clash Mini 的 YAML 覆写（覆盖）用于在**不修改原始订阅或本地配置**的前提下，在生成运行时配置时按规则合入自定义字段、分流规则或模块配置。本文档基于 [Configuration.swift](file:///Volumes/CacheData/code/clash-mini/Sources/ClashMin/Configuration.swift) 中的实际合并与运行时生成逻辑编写。
+Clash Mini 的 YAML 覆写（覆盖）用于在**不修改原始订阅或本地配置**的前提下，在生成运行时配置时按规则合入自定义字段、分流规则或模块配置。本文档基于 [Configuration.swift](../Sources/ClashMin/Configuration.swift) 中的实际合并与运行时生成逻辑编写。
 
 ---
 

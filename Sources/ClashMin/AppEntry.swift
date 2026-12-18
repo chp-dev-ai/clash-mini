@@ -144,7 +144,10 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             let bundledCore = Bundle.main.resourceURL!.appendingPathComponent("mihomo")
             let managedCore = folder.appendingPathComponent("mihomo")
             let core = environment["CLASH_MIN_MIHOMO"].map { URL(fileURLWithPath: $0) }
-                ?? (FileManager.default.isExecutableFile(atPath: managedCore.path) ? managedCore : bundledCore)
+                ?? Self.preferredCoreExecutable(managed: managedCore, bundled: bundledCore)
+            if let initial = UserDefaults.standard.string(forKey: "clashMinInitialPage").flatMap(Page.init(rawValue:)) {
+                windowState.initialPage = initial
+            }
             let model = try AppModel(folder: folder, executable: core)
             self.model = model
             model.update = { [weak self] change in
@@ -168,6 +171,36 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             alert.runModal()
             NSApp.terminate(nil)
         }
+    }
+
+    private static func preferredCoreExecutable(managed: URL, bundled: URL) -> URL {
+        guard FileManager.default.isExecutableFile(atPath: managed.path) else { return bundled }
+        guard let managedVersion = readVersionComponents(at: managed),
+              let bundledVersion = readVersionComponents(at: bundled) else {
+            return managed
+        }
+        return bundledVersion.lexicographicallyPrecedes(managedVersion) ? managed : bundled
+    }
+
+    private static func readVersionComponents(at binary: URL) -> [Int]? {
+        let process = Process()
+        process.executableURL = binary
+        process.arguments = ["-v"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        guard (try? process.run()) != nil else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+        for token in text.split(whereSeparator: \.isWhitespace) {
+            let value = String(token)
+            if value.range(of: "^v[0-9]+\\.[0-9]+\\.[0-9]+$", options: .regularExpression) != nil {
+                return value.dropFirst().split(separator: ".").compactMap { Int($0) }
+            }
+        }
+        return nil
     }
 
     private func updateMenu() {
