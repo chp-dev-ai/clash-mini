@@ -264,9 +264,21 @@ struct TUNSession {
     trap '/bin/rm -rf -- "$work"' EXIT
     /bin/mkdir "$work/core"
     /bin/mkdir "$work/core/used"
-    /bin/cp "$binary" "$work/core/mihomo"
-    staged_binary=$(/usr/bin/shasum -a 256 "$work/core/mihomo")
-    [ "${staged_binary%% *}" = "$binary_digest" ] || exit 1
+    core_store="/Library/Application Support/clash-mini-tun"
+    /bin/mkdir -p "$core_store"
+    /usr/sbin/chown root:wheel "$core_store"
+    /bin/chmod 0755 "$core_store"
+    stable_binary="$core_store/mihomo"
+    current_digest=$(/usr/bin/shasum -a 256 "$stable_binary" 2>/dev/null || true)
+    if [ "${current_digest%% *}" != "$binary_digest" ]; then
+        staged_tmp=$(/usr/bin/mktemp "$core_store/mihomo.XXXXXXXX")
+        /bin/cp "$binary" "$staged_tmp"
+        staged_binary=$(/usr/bin/shasum -a 256 "$staged_tmp")
+        [ "${staged_binary%% *}" = "$binary_digest" ] || { /bin/rm -f -- "$staged_tmp"; exit 1; }
+        /usr/sbin/chown root:wheel "$staged_tmp"
+        /bin/chmod 0755 "$staged_tmp"
+        /bin/mv -f "$staged_tmp" "$stable_binary"
+    fi
     /bin/cp "$verifier" "$work/core/verify-request"
     staged_verifier=$(/usr/bin/shasum -a 256 "$work/core/verify-request")
     [ "${staged_verifier%% *}" = "$verifier_digest" ] || exit 1
@@ -321,7 +333,7 @@ struct TUNSession {
             /bin/mkdir "$work/core/used/$token" 2>/dev/null || return 1
             /usr/bin/tail -n +3 "$work/core/request" > "$work/core/active.yaml" || return 1
             [ "$(current_token)" = "$token" ] && session_alive || return 1
-            "$work/core/mihomo" -d "$work/core" -f "$work/core/active.yaml" &
+            "$stable_binary" -d "$work/core" -f "$work/core/active.yaml" &
             core=$!
         }
         while session_alive; do
