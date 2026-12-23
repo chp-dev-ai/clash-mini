@@ -286,7 +286,8 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         guard let model, let proxyMenu = menu as? StatusGroupMenu else { return }
         let group = proxyMenu.group
         let selected = model.proxyGroups[group]?.selected
-        let selectable = model.canSelectProxyNodes && model.proxyGroups[group]?.type == "Selector"
+        let selectable = model.canSelectProxyNodes &&
+            (model.proxyGroups[group]?.type == "Selector" || model.proxyGroups[group]?.isAutomatic == true)
         menu.items = (model.proxyGroups[group]?.members ?? []).map { node in
             let item = statusAction(node, action: #selector(selectStatusNode(_:)), enabled: selectable)
             item.state = selected == node ? .on : .off

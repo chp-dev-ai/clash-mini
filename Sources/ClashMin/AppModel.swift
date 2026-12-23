@@ -1164,7 +1164,8 @@ final class AppModel {
     }
 
     func selectNode(group: String, node: String, onError: (() -> Void)? = nil) {
-        guard canSelectProxyNodes, let proxy = proxyGroups[group], proxy.type == "Selector",
+        guard canSelectProxyNodes, let proxy = proxyGroups[group],
+              proxy.type == "Selector" || proxy.isAutomatic,
               proxy.members.contains(node) else { return }
         if !busy, proxy.selected == node { return }
         pendingProxySelections[group] = (node, onError)
@@ -1210,7 +1211,7 @@ final class AppModel {
         let previous = proxyGroups[group]?.selected
         guard previous != node else { return }
         try await core.get(path, method: "PUT", body: ["name": node])
-        if storesProxySelections {
+        if storesProxySelections, proxyGroups[group]?.type == "Selector" {
             var next = settings
             next.selectedNodes[selectionKey(group)] = node
             do { try store.save(next) }
@@ -1260,12 +1261,13 @@ final class AppModel {
         }
         testingProxyNodes[group, default: []].formUnion(nodes)
         proxyTestTasks[test] = Task {
-            await runProxyTests(requests, for: test)
+            await runProxyTests(requests, for: test, groupDelayQuery: encodedQuery)
         }
         update?(.proxies)
     }
 
-    private func runProxyTests(_ requests: [(node: String, path: String)], for test: ProxyTest) async {
+    private func runProxyTests(_ requests: [(node: String, path: String)], for test: ProxyTest,
+                               groupDelayQuery: String) async {
         let group = test.group
         let batchSize = 8
         for start in stride(from: 0, to: requests.count, by: batchSize) {
@@ -1287,8 +1289,22 @@ final class AppModel {
             if start + batchSize < requests.count { update?(.proxies) }
         }
         guard !Task.isCancelled else { return }
+        var selectionChanged = false
+        if test.node == nil, running, proxyGroups[group]?.isAutomatic == true {
+            let groupSegment = Mihomo.segment(group)
+            _ = try? await core.get("/proxies/" + groupSegment, method: "DELETE", timeout: 2)
+            _ = try? await core.get("/group/" + groupSegment + "/delay?" + groupDelayQuery, timeout: 10)
+            guard !Task.isCancelled else { return }
+            if let proxy = try? await core.get("/proxies/" + groupSegment, timeout: 2),
+               let selected = proxy["now"] as? String,
+               proxyGroups[group]?.selected != selected {
+                proxyGroups[group]?.selected = selected
+                selectionChanged = true
+            }
+        }
         if testingProxyNodes[group]?.isEmpty == true { testingProxyNodes[group] = nil }
         proxyTestTasks[test] = nil
+        if selectionChanged { update?(.proxySelection) }
         update?(.proxies)
     }
 

@@ -3765,7 +3765,7 @@ final class MainWindow: NSWindowController, NSSearchFieldDelegate, NSWindowDeleg
                 let values = nodes.map {
                     NodeGrid.Node(name: $0, details: model.proxyNodeDetails($0, in: name))
                 }
-                let select: ((String) -> Void)? = type == "Selector" && model.canSelectProxyNodes
+                let select: ((String) -> Void)? = (type == "Selector" || group.isAutomatic) && model.canSelectProxyNodes
                     ? { [weak self] node in self?.model.selectNode(group: name, node: node) } : nil
                 let test: ((String) -> Void)? = model.canTestProxyNodes
                     ? { [weak self] node in self?.model.testProxyNode(node, in: name) } : nil
