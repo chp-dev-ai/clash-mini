@@ -215,6 +215,53 @@ struct TUNSession {
         return (try? proxy.restore()) != nil
     }
 
+    static func spawnSupervisor(stableBinary: String, workPath: String,
+                                leasePath: String, clientPID: String, publicKey: String) -> pid_t? {
+        var isDirectory: ObjCBool = false
+        guard let client = pid_t(clientPID), client > 1, !publicKey.isEmpty,
+              FileManager.default.isExecutableFile(atPath: stableBinary),
+              FileManager.default.fileExists(atPath: leasePath),
+              FileManager.default.fileExists(atPath: workPath, isDirectory: &isDirectory),
+              isDirectory.boolValue else { return nil }
+
+        var attributes: posix_spawnattr_t?
+        guard posix_spawnattr_init(&attributes) == 0 else { return nil }
+        defer { posix_spawnattr_destroy(&attributes) }
+
+        var defaultSignals = sigset_t()
+        var signalMask = sigset_t()
+        sigfillset(&defaultSignals)
+        sigemptyset(&signalMask)
+        let flags = Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT)
+        guard posix_spawnattr_setflags(&attributes, flags) == 0,
+              posix_spawnattr_setsigdefault(&attributes, &defaultSignals) == 0,
+              posix_spawnattr_setsigmask(&attributes, &signalMask) == 0 else { return nil }
+
+        var actions: posix_spawn_file_actions_t?
+        guard posix_spawn_file_actions_init(&actions) == 0 else { return nil }
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        guard posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0,
+              posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0) == 0,
+              posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0 else {
+            return nil
+        }
+
+        let arguments = ["/bin/sh", "-c", supervisorScript, "clash-mini-tun-supervisor",
+                         stableBinary, workPath, leasePath, clientPID, publicKey]
+        let environment = ["PATH=/usr/bin:/bin:/usr/sbin:/sbin"]
+        var argv = arguments.map { strdup($0) } + [nil]
+        var envp = environment.map { strdup($0) } + [nil]
+        defer {
+            for pointer in argv { free(pointer) }
+            for pointer in envp { free(pointer) }
+        }
+        guard argv.dropLast().allSatisfy({ $0 != nil }), envp.dropLast().allSatisfy({ $0 != nil }) else { return nil }
+
+        var pid: pid_t = 0
+        guard posix_spawn(&pid, "/bin/sh", &actions, &attributes, &argv, &envp) == 0, pid > 1 else { return nil }
+        return pid
+    }
+
     private static func launchSupervisor(_ arguments: [String]) throws -> (pid_t, URL) {
         let process = Process()
         let output = Pipe()
@@ -286,77 +333,84 @@ struct TUNSession {
         /bin/cp "$geo/$name" "$work/core/$name"
     done
     /bin/chmod 0711 "$work"
+    printf 'idle\n' > "$work/state.next"
+    /bin/chmod 0644 "$work/state.next"
+    /bin/mv -f "$work/state.next" "$work/state"
+    supervisor=$("$work/core/verify-request" --spawn-tun-supervisor "$stable_binary" "$work" "$lease" "$client" "$public_key")
+    [ -n "$supervisor" ] || exit 1
+    trap - EXIT
+    printf '%s\t%s\n' "$supervisor" "$work"
+    """#
+
+    private static let supervisorScript = #"""
+    set -eu
+    umask 077
+    stable_binary=$1 work=$2 lease=$3 client=$4 public_key=$5
     publish() {
         printf '%s\n' "$1" > "$work/state.next"
         /bin/chmod 0644 "$work/state.next"
         /bin/mv -f "$work/state.next" "$work/state"
     }
-    publish idle
-    (
+    core=
+    stop_core() {
+        if [ -n "$core" ] && kill -0 "$core" 2>/dev/null; then
+            kill -TERM "$core" 2>/dev/null || true
+            for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+                kill -0 "$core" 2>/dev/null || break
+                /bin/sleep 0.25
+            done
+            kill -KILL "$core" 2>/dev/null || true
+            wait "$core" 2>/dev/null || true
+        fi
         core=
-        stop_core() {
-            if [ -n "$core" ] && kill -0 "$core" 2>/dev/null; then
-                kill -TERM "$core" 2>/dev/null || true
-                for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
-                    kill -0 "$core" 2>/dev/null || break
-                    /bin/sleep 0.25
-                done
-                kill -KILL "$core" 2>/dev/null || true
-                wait "$core" 2>/dev/null || true
-            fi
-            core=
-            /bin/rm -f -- "$work/core/request" "$work/core/active.yaml"
-        }
-        cleanup() {
-            stop_core
-            if [ -f "$work/core/proxy-snapshot" ]; then
-                "$work/core/verify-request" --restore-supervisor-proxy "$work" || return
-            fi
-            /bin/rm -rf -- "$work"
-        }
-        trap cleanup EXIT
-        trap 'exit 1' INT TERM HUP
-        session_alive() { [ -f "$lease" ] && kill -0 "$client" 2>/dev/null; }
-        proxy_request() {
-            if [ -f "$lease.proxy" ]; then
-                "$work/core/verify-request" --apply-supervisor-proxy "$public_key" "$lease.proxy" "$work" || true
-            fi
-        }
-        current_token() { /bin/cat "$lease.start" 2>/dev/null || true; }
-        start_core() {
-            [ "$(current_token)" = "$token" ] || return 1
-            [ -f "$lease.request" ] && [ ! -L "$lease.request" ] || return 1
-            /bin/cp "$lease.request" "$work/core/request" || return 1
-            "$work/core/verify-request" --verify-tun-request "$public_key" "$work/core/request" || return 1
-            requested_token=$(/usr/bin/sed -n '2p' "$work/core/request") || return 1
-            [ "$requested_token" = "$token" ] || return 1
-            /bin/mkdir "$work/core/used/$token" 2>/dev/null || return 1
-            /usr/bin/tail -n +3 "$work/core/request" > "$work/core/active.yaml" || return 1
-            [ "$(current_token)" = "$token" ] && session_alive || return 1
-            "$stable_binary" -d "$work/core" -f "$work/core/active.yaml" &
-            core=$!
-        }
-        while session_alive; do
-            proxy_request
-            token=$(current_token)
-            case "$token" in ''|*[!0123456789ABCDEF-]*) /bin/sleep 0.15; continue ;; esac
-            publish "busy $token"
-            if start_core; then
-                while session_alive && [ "$(current_token)" = "$token" ] && kill -0 "$core" 2>/dev/null; do
-                    proxy_request
-                    /bin/sleep 0.2
-                done
-            fi
-            stop_core
-            if [ "$(current_token)" = "$token" ]; then
-                publish "failed $token"
-                while session_alive && [ "$(current_token)" = "$token" ]; do proxy_request; /bin/sleep 0.2; done
-            fi
-            publish idle
-        done
-    ) </dev/null >/dev/null 2>&1 &
-    supervisor=$!
-    trap - EXIT
-    printf '%s\t%s\n' "$supervisor" "$work"
+        /bin/rm -f -- "$work/core/request" "$work/core/active.yaml"
+    }
+    cleanup() {
+        stop_core
+        if [ -f "$work/core/proxy-snapshot" ]; then
+            "$work/core/verify-request" --restore-supervisor-proxy "$work" || return
+        fi
+        /bin/rm -rf -- "$work"
+    }
+    trap cleanup EXIT
+    trap 'exit 1' INT TERM HUP
+    session_alive() { [ -f "$lease" ] && kill -0 "$client" 2>/dev/null; }
+    proxy_request() {
+        if [ -f "$lease.proxy" ]; then
+            "$work/core/verify-request" --apply-supervisor-proxy "$public_key" "$lease.proxy" "$work" || true
+        fi
+    }
+    current_token() { /bin/cat "$lease.start" 2>/dev/null || true; }
+    start_core() {
+        [ "$(current_token)" = "$token" ] || return 1
+        [ -f "$lease.request" ] && [ ! -L "$lease.request" ] || return 1
+        /bin/cp "$lease.request" "$work/core/request" || return 1
+        "$work/core/verify-request" --verify-tun-request "$public_key" "$work/core/request" || return 1
+        requested_token=$(/usr/bin/sed -n '2p' "$work/core/request") || return 1
+        [ "$requested_token" = "$token" ] || return 1
+        /bin/mkdir "$work/core/used/$token" 2>/dev/null || return 1
+        /usr/bin/tail -n +3 "$work/core/request" > "$work/core/active.yaml" || return 1
+        [ "$(current_token)" = "$token" ] && session_alive || return 1
+        "$stable_binary" -d "$work/core" -f "$work/core/active.yaml" &
+        core=$!
+    }
+    while session_alive; do
+        proxy_request
+        token=$(current_token)
+        case "$token" in ''|*[!0123456789ABCDEF-]*) /bin/sleep 0.15; continue ;; esac
+        publish "busy $token"
+        if start_core; then
+            while session_alive && [ "$(current_token)" = "$token" ] && kill -0 "$core" 2>/dev/null; do
+                proxy_request
+                /bin/sleep 0.2
+            done
+        fi
+        stop_core
+        if [ "$(current_token)" = "$token" ]; then
+            publish "failed $token"
+            while session_alive && [ "$(current_token)" = "$token" ]; do proxy_request; /bin/sleep 0.2; done
+        fi
+        publish idle
+    done
     """#
 }

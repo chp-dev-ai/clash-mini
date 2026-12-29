@@ -561,6 +561,14 @@ enum ClashMinApp {
         if arguments.count == 3, arguments[1] == "--restore-supervisor-proxy" {
             exit(TUNSession.restoreSupervisorProxy(workPath: arguments[2]) ? 0 : 1)
         }
+        if arguments.count == 7, arguments[1] == "--spawn-tun-supervisor" {
+            guard let pid = TUNSession.spawnSupervisor(
+                stableBinary: arguments[2], workPath: arguments[3],
+                leasePath: arguments[4], clientPID: arguments[5], publicKey: arguments[6]
+            ) else { exit(1) }
+            print(pid)
+            exit(0)
+        }
         let application = NSApplication.shared
         let delegate = ApplicationDelegate()
         application.delegate = delegate

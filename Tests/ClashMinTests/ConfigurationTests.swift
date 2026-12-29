@@ -444,6 +444,87 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertNil(TUNSession.parseSupervisorReply("1234\t/private/var/tmp/clash-mini-tun.ABCDEFGH/other"))
     }
 
+    func testTUNSupervisorDetachesFromParentProcessGroupAndRestoresDefaultSignals() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let work = root.appendingPathComponent("work", isDirectory: true)
+        let coreDir = work.appendingPathComponent("core", isDirectory: true)
+        let usedDir = coreDir.appendingPathComponent("used", isDirectory: true)
+        try FileManager.default.createDirectory(at: usedDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let lease = root.appendingPathComponent("session.lease")
+        try Data().write(to: lease)
+
+        let verifier = coreDir.appendingPathComponent("verify-request")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: verifier)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: verifier.path)
+
+        let childInfo = root.appendingPathComponent("child-info")
+        let dummyCore = root.appendingPathComponent("dummy-core")
+        try Data("""
+        #!/bin/sh
+        trap 'exit 0' TERM
+        printf '%s\\n' "$$" > "\(childInfo.path)"
+        while true; do /bin/sleep 0.1; done
+        """.utf8).write(to: dummyCore)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dummyCore.path)
+
+        let previousTerm = signal(SIGTERM, SIG_IGN)
+        let supervisor = TUNSession.spawnSupervisor(
+            stableBinary: dummyCore.path, workPath: work.path,
+            leasePath: lease.path, clientPID: String(getpid()), publicKey: "fixture-key"
+        )
+        signal(SIGTERM, previousTerm)
+
+        let supervisorPID = try XCTUnwrap(supervisor)
+        var reaped = false
+        defer {
+            if !reaped {
+                var status: Int32 = 0
+                if waitpid(supervisorPID, &status, WNOHANG) == 0 {
+                    kill(supervisorPID, SIGKILL)
+                    waitpid(supervisorPID, &status, 0)
+                }
+            }
+        }
+
+        XCTAssertEqual(getpgid(supervisorPID), supervisorPID, "Supervisor must start in its own process group.")
+        XCTAssertNotEqual(getpgid(supervisorPID), getpgid(0), "Supervisor must detach from parent process group.")
+        XCTAssertEqual(getsid(supervisorPID), supervisorPID, "Supervisor must lead its own session.")
+
+        let token = UUID().uuidString
+        try Data("sig\n\(token)\nrules: []\n".utf8).write(to: lease.appendingPathExtension("request"))
+        try Data(token.utf8).write(to: lease.appendingPathExtension("start"))
+
+        let startDeadline = Date().addingTimeInterval(5)
+        var childPID: pid_t?
+        while Date() < startDeadline {
+            if let text = try? String(contentsOf: childInfo, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+               let parsed = pid_t(text), parsed > 1 {
+                childPID = parsed
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        let spawnedChild = try XCTUnwrap(childPID, "Supervisor should launch the core child.")
+        XCTAssertEqual(getpgid(spawnedChild), supervisorPID, "Core child must share the detached supervisor process group.")
+        XCTAssertNotEqual(getpgid(spawnedChild), getpgid(0), "Core child must not belong to the parent process group.")
+
+        // Sending SIGTERM directly verifies POSIX_SPAWN_SETSIGDEF cleared the inherited SIG_IGN.
+        XCTAssertEqual(kill(supervisorPID, SIGTERM), 0)
+        let exitDeadline = Date().addingTimeInterval(5)
+        var status: Int32 = 0
+        while Date() < exitDeadline {
+            if waitpid(supervisorPID, &status, WNOHANG) == supervisorPID {
+                reaped = true
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTAssertTrue(reaped, "Supervisor should trap SIGTERM and exit cleanly even when parent ignored SIGTERM.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: work.path), "Supervisor cleanup should remove the work directory.")
+    }
+
     func testSignedSystemProxyRequestIsSessionBoundAndCannotBeUsedAsTUNConfiguration() throws {
         let key = Curve25519.Signing.PrivateKey()
         let publicKey = key.publicKey.rawRepresentation.base64EncodedString()
